@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>GlassomUI 3.3 · Design System Catalog</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../demo/fonts/pretendard.css">
+<link rel="stylesheet" href="../web/glassomui-tokens.css">
+<link rel="stylesheet" href="../web/glassomui.css">
+<link rel="stylesheet" href="../web/glassomui-kit.css">
+<link rel="stylesheet" href="catalog.css">
+<script defer src="../web/glassomui.js"></script>
+<script defer src="catalog.js"></script>
+</head>
+<body>
+<!-- @@ICONS@@ -->
+<div id="catalog" class="xg-shell">
+  <header class="xg-topbar">
+    <div>
+      <span class="xg-badge xg-badge--accent">Design System v3.3.0</span>
+      <h1>GlassomUI Catalog</h1>
+    </div>
+    <div class="xg-actions">
+      <button type="button" class="xg-icon-btn" id="cat-theme" data-xg-pane="circle" data-xg-action aria-label="테마 전환">
+        <svg class="xg-icon" aria-hidden="true"><use href="#xg-sun"/></svg>
+      </button>
+      <button type="button" class="xg-icon-btn" id="cat-sheet-open" data-xg-pane="circle" data-xg-action aria-label="모달 시트 열기">
+        <svg class="xg-icon" aria-hidden="true"><use href="#xg-settings"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="xg-container xg-stack xg-stack--lg cat-main">
+    <!-- Control Ribbon: Background + Brand Accent Slot + Opacity -->
+    <section class="xg-card xg-stack xg-stack--sm" data-xg-pane aria-label="디자인 시스템 제어">
+      <div class="cat-toolbar">
+        <div class="cat-group">
+          <span class="xg-muted">배경 장면</span>
+          <div class="xg-segment" data-xg-tabs role="group" aria-label="배경 장면">
+            <button type="button" data-bg="skyline" aria-pressed="true">도시</button>
+            <button type="button" data-bg="alpine" aria-pressed="false">설산</button>
+            <button type="button" data-bg="forest" aria-pressed="false">숲길</button>
+            <button type="button" data-bg="pastel" aria-pressed="false">파스텔</button>
+          </div>
+        </div>
+        <div class="cat-group">
+          <span class="xg-muted">허용 브랜드 슬롯 (--xg-brand-*)</span>
+          <div class="xg-segment" data-xg-tabs role="group" aria-label="브랜드 슬롯">
+            <button type="button" data-brand="blue" aria-pressed="true">기본 블루</button>
+            <button type="button" data-brand="violet" aria-pressed="false">바이올렛</button>
+            <button type="button" data-brand="emerald" aria-pressed="false">에메랄드</button>
+            <button type="button" data-brand="coral" aria-pressed="false">코랄</button>
+          </div>
+        </div>
+      </div>
+      <div class="xg-opacity-bar cat-opacity">
+        <label for="cat-op">전역 불투명도</label>
+        <span data-xg-opacity><input id="cat-op" type="range" min="0" max="100" value="22"></span>
+        <output for="cat-op" data-xg-output aria-hidden="true">22%</output>
+      </div>
+    </section>
+
+    <!-- 1. 4-Shape Optical Foundations -->
+    <section id="sec-foundations" class="xg-stack xg-stack--sm">
+      <h2 class="xg-section-title">1. 4도형 광학 표면 (Foundations)</h2>
+      <div class="cat-shapes">
+        <div class="xg-card cat-shape-box" data-xg-pane>
+          <span class="xg-badge">Slab · 28px</span>
+          <strong>.xg-card</strong>
+          <p class="xg-muted">카드 · 패널 · 대시보드</p>
+        </div>
+        <div class="xg-squircle cat-shape-sq" data-xg-pane>
+          <div class="cat-center">
+            <span class="xg-badge">Squircle · 28%</span>
+            <strong>.xg-squircle</strong>
+          </div>
+        </div>
+        <div class="cat-shape-pill" data-xg-pane="pill">
+          <span class="xg-badge">Capsule · 999px</span>
+          <strong>data-xg-pane="pill"</strong>
+        </div>
+        <div class="cat-shape-disk" data-xg-pane="circle">
+          <div class="cat-center">
+            <span class="xg-badge">Disk</span>
+            <strong>50%</strong>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Tokens & Typography -->
+    <section id="sec-tokens" class="xg-stack xg-stack--sm">
+      <h2 class="xg-section-title">2. 디자인 토큰 & 타이포그래피 (tokens.json)</h2>
+      <div class="xg-grid">
+        <article class="xg-card xg-stack xg-stack--sm" data-xg-pane>
+          <h2>시맨틱 컬러 팔레트</h2>
+          <div class="cat-swatches">
+            <div class="cat-swatch"><i style="background:var(--xg-ink)"></i><span>--xg-ink</span></div>
+            <div class="cat-swatch"><i style="background:var(--xg-muted)"></i><span>--xg-muted</span></div>
+            <div class="cat-swatch"><i style="background:var(--xg-accent)"></i><span>--xg-accent</span></div>
+            <div class="cat-swatch"><i style="background:var(--xg-progress)"></i><span>--xg-progress</span></div>
+            <div class="cat-swatch"><i style="background:var(--xg-success)"></i><span>--xg-success</span></div>
+            <div class="cat-swatch"><i style="background:var(--xg-warning)"></i><span>--xg-warning</span></div>
+            <div class="cat-swatch"><i style="background:var(--xg-danger)"></i><span>--xg-danger</span></div>
+            <div class="cat-swatch"><i style="background:var(--xg-paper)"></i><span>--xg-paper</span></div>
+          </div>
+          <p class="xg-muted">브랜드 커스터마이징은 <code>--xg-brand-accent</code>, <code>--xg-brand-progress</code>, <code>--xg-brand-font</code> 3슬롯만 공식 허용합니다.</p>
+        </article>
+        <article class="xg-card xg-stack xg-stack--sm" data-xg-pane>
+          <h2>타이포그래피 스케일</h2>
+          <div class="cat-type-row"><span class="xg-h1">Display 36</span><code class="xg-muted">.xg-h1 · 790</code></div>
+          <div class="cat-type-row"><span class="xg-h2">Title 20</span><code class="xg-muted">.xg-h2 · 735</code></div>
+          <div class="cat-type-row"><span class="xg-subtitle">Subtitle 17</span><code class="xg-muted">.xg-subtitle · 680</code></div>
+          <div class="cat-type-row"><span>Body 16 기본 본문</span><code class="xg-muted">body · 560</code></div>
+          <div class="cat-type-row"><span class="xg-muted">Caption 14 보조 설명</span><code class="xg-muted">.xg-muted · 510</code></div>
+          <div class="cat-type-row"><span class="xg-kpi">23.4<small class="xg-kpi-unit">°C</small></span><code class="xg-muted">.xg-kpi · tabular</code></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- 3. Components: Navigation, Buttons, Hero, Quick, Cards, Metrics -->
+    <section id="sec-components" class="xg-stack xg-stack--sm">
+      <h2 class="xg-section-title">3. 공식 컴포넌트 키트 (.xg-*)</h2>
+      <div class="xg-grid">
+        <div class="xg-stack">
+          <!-- Hero -->
+          <div class="xg-hero" data-xg-pane="pill">
+            <span class="xg-status-badge"><svg class="xg-icon" style="stroke-width:3.2" aria-hidden="true"><use href="#xg-check"/></svg></span>
+            <div><h2>모두 정상</h2><p>공식 Hero 배너 (.xg-hero)</p></div>
+            <button type="button" class="xg-btn" data-xg-action id="cat-toast-btn">토스트 <svg class="xg-icon" aria-hidden="true"><use href="#xg-chevron-right"/></svg></button>
+          </div>
+
+          <!-- Inline Floating Nav preview -->
+          <nav class="xg-nav xg-nav--inline" data-xg-pane="pill" data-xg-tabs aria-label="내비게이션 샘플">
+            <button type="button" aria-current="page"><svg class="xg-icon" aria-hidden="true"><use href="#xg-home"/></svg>홈</button>
+            <button type="button"><svg class="xg-icon" aria-hidden="true"><use href="#xg-calendar"/></svg>일정</button>
+            <button type="button"><svg class="xg-icon" aria-hidden="true"><use href="#xg-prism"/></svg>광학</button>
+          </nav>
+
+          <!-- Quick controls -->
+          <div class="xg-quick-grid">
+            <button type="button" class="xg-quick-btn" aria-pressed="true"><span class="xg-quick-tile" data-xg-pane="circle" data-xg-action><svg class="xg-icon" aria-hidden="true"><use href="#xg-bulb"/></svg></span>거실 조명<small>켜짐</small></button>
+            <button type="button" class="xg-quick-btn" aria-pressed="false"><span class="xg-quick-tile" data-xg-pane="circle" data-xg-action><svg class="xg-icon" aria-hidden="true"><use href="#xg-lamp"/></svg></span>책상 조명<small>꺼짐</small></button>
+            <button type="button" class="xg-quick-btn" aria-pressed="false"><span class="xg-quick-tile" data-xg-pane="circle" data-xg-action><svg class="xg-icon" aria-hidden="true"><use href="#xg-pc"/></svg></span>워크스테이션<small>꺼짐</small></button>
+          </div>
+
+          <!-- Input Pill -->
+          <form class="xg-input-pill" data-xg-pane="pill" id="cat-form">
+            <input type="text" placeholder="공식 알약 입력창 (.xg-input-pill)" aria-label="샘플 입력">
+            <button type="submit" class="xg-btn xg-btn--primary" data-xg-action aria-label="추가">
+              <svg class="xg-icon" aria-hidden="true"><use href="#xg-plus"/></svg>
+            </button>
+          </form>
+        </div>
+
+        <div class="xg-stack">
+          <!-- KPI Metric Card -->
+          <article class="xg-card" data-xg-pane>
+            <div class="xg-topbar"><h2>시스템 지표</h2><span class="xg-badge xg-badge--success">120fps 유지</span></div>
+            <div class="xg-metric">
+              <div><strong class="xg-kpi">4.09<small class="xg-kpi-unit">ms</small></strong><p>p95 프레임 간격</p></div>
+              <svg class="xg-spark" viewBox="0 0 220 68" aria-hidden="true">
+                <defs><linearGradient id="cat-fill" x1="0" y1="0" x2="0" y2="1"><stop offset=".04" stop-color="currentColor" stop-opacity=".42"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
+                <path stroke="none" fill="url(#cat-fill)" d="M0 50 Q18 36 36 40 T72 34 T108 26 T144 20 T180 15 T214 12 V68 H0Z"/>
+                <path fill="none" stroke="currentColor" stroke-width="2.4" d="M0 50 Q18 36 36 40 T72 34 T108 26 T144 20 T180 15 T214 12"/>
+                <circle cx="214" cy="12" r="4.5" fill="currentColor"/>
+              </svg>
+            </div>
+            <div class="xg-meter"><div style="width:74%"></div></div>
+            <div class="xg-stats">
+              <span><svg class="xg-icon" aria-hidden="true"><use href="#xg-drop"/></svg>투과 <b>초투명</b></span>
+              <span><svg class="xg-icon" aria-hidden="true"><use href="#xg-wind"/></svg>지연 <b>≤ 5ms</b></span>
+            </div>
+          </article>
+
+          <!-- Buttons & List Switches Card -->
+          <article class="xg-card xg-stack xg-stack--sm" data-xg-pane>
+            <h2>버튼 & 리스트 컨트롤</h2>
+            <div class="cat-btn-row">
+              <button type="button" class="xg-btn" data-xg-action>기본 버튼</button>
+              <button type="button" class="xg-btn xg-btn--primary" data-xg-action>강조 CTA</button>
+              <button type="button" class="xg-btn xg-btn--ink" data-xg-action>고대비 CTA</button>
+              <button type="button" class="xg-btn xg-btn--ghost" data-xg-action id="cat-sheet-open-2">시트 열기</button>
+            </div>
+            <div class="xg-list">
+              <div class="xg-row"><span id="cat-sw1">자동 테마 전환</span><button type="button" role="switch" aria-checked="true" data-xg-switch aria-labelledby="cat-sw1"></button></div>
+              <div class="xg-row"><span id="cat-sw2">고대비 모드</span><button type="button" role="switch" aria-checked="false" data-xg-switch aria-labelledby="cat-sw2" id="cat-contrast"></button></div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Official 24-Icon Sprite -->
+    <section id="sec-icons" class="xg-stack xg-stack--sm">
+      <h2 class="xg-section-title">4. 공용 SVG 아이콘 스프라이트 (glassomui-icons.svg · 24종)</h2>
+      <div class="xg-card cat-icons-grid" data-xg-pane id="cat-icons"></div>
+    </section>
+  </main>
+
+  <dialog id="cat-sheet" class="xg-sheet" data-xg-float aria-labelledby="cat-sheet-title">
+    <div class="xg-sheet-head">
+      <h2 id="cat-sheet-title">공식 모달 시트 (.xg-sheet)</h2>
+      <button type="button" class="xg-btn" data-xg-action id="cat-sheet-close" aria-label="닫기">
+        <svg class="xg-icon" aria-hidden="true"><use href="#xg-close"/></svg>
+      </button>
+    </div>
+    <div class="xg-sheet-body xg-stack xg-stack--sm">
+      <p>모든 모달과 설정 시트는 <code>&lt;dialog class="xg-sheet" data-xg-float&gt;</code> 규격을 공유해 반경(32px), 블러 백드롭, 스크롤 본문, 닫기 동작을 통일합니다.</p>
+      <div class="xg-list">
+        <div class="xg-row"><span>디자인 시스템 버전</span><strong>v3.3.0</strong></div>
+        <div class="xg-row"><span>표준 카드 반경</span><strong>28px / 24px(모바일)</strong></div>
+        <div class="xg-row"><span>최소 터치 영역</span><strong>44 × 44px</strong></div>
+      </div>
+      <button type="button" class="xg-btn xg-btn--primary xg-btn--full" data-xg-action id="cat-sheet-ok">확인</button>
+    </div>
+  </dialog>
+
+  <p id="cat-toast" class="xg-toast" role="status" hidden></p>
+</div>
+</body>
+</html>

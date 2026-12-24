@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>GlassomUI · Minimal Starter</title>
+<!-- 1-Link Unified Design System Bundle (zero custom CSS required) -->
+<link rel="stylesheet" href="./glass/glassomui-all.css">
+<script defer src="./glass/glassomui.js"></script>
+</head>
+<body style="margin:0;background:var(--xg-backdrop)">
+<div id="app" class="xg-shell">
+  <header class="xg-topbar">
+    <h1>내 앱</h1>
+    <div class="xg-actions">
+      <button type="button" class="xg-icon-btn" id="theme-btn" data-xg-pane="circle" data-xg-action aria-label="테마 전환">◐</button>
+    </div>
+  </header>
+
+  <main class="xg-container xg-stack" style="margin-top:var(--xg-space-5)">
+    <article class="xg-card xg-stack xg-stack--sm" data-xg-pane>
+      <h2>GlassomUI 3.3 디자인 시스템</h2>
+      <p>별도 CSS를 작성하지 않고 공식 토큰과 <code>.xg-*</code> 컴포넌트만으로 모든 앱이 동일한 리퀴드 글래스 UI를 공유합니다.</p>
+      <div>
+        <button type="button" class="xg-btn xg-btn--primary" data-xg-action>시작하기</button>
+      </div>
+    </article>
+
+    <div class="xg-opacity-bar" data-xg-pane="pill">
+      <label for="veil">유리 불투명도</label>
+      <span data-xg-opacity><input id="veil" type="range" min="0" max="100" value="22"></span>
+      <output for="veil" data-xg-output aria-hidden="true">22%</output>
+    </div>
+  </main>
+</div>
+<script>
+  window.addEventListener('DOMContentLoaded', () => {
+    let theme = 'dark';
+    const root = document.getElementById('app');
+    const ui = GlassomUI.mount(root, {theme, opacity: 22, background: 'azure'});
+    document.getElementById('theme-btn').onclick = e => {
+      theme = theme === 'dark' ? 'light' : 'dark';
+      ui.transition({theme}, e.currentTarget);
+    };
+  });
+</script>
+</body>
+</html>

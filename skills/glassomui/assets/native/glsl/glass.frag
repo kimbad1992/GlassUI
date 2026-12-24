@@ -1,5 +1,5 @@
 #version 300 es
-// GlassomUI 3.2 | use an opaque source from before drawing this pane.
+// GlassomUI 3.3 | use an opaque source from before drawing this pane.
 // viewport: bottom-left physical x,y,w,h. uvRect: top-left and signed UV span.
 // radius: physical px, 0 for a capsule. unit: framebuffer px per logical pixel.
 // role: 0 pane, 1 selection, 2 knob, 3 dock. opacity and contrast: 0..1.

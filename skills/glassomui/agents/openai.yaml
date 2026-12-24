@@ -1,4 +1,4 @@
 interface:
   display_name: "GlassomUI"
-  short_description: "웹과 앱에 4도형 리퀴드 글래스 굴절, TIR 테두리 빛 전도, 120fps 파이프라인과 접근성 규칙을 적용합니다"
-  default_prompt: "$glassomui로 이 화면의 조작부에 도형별 3D 유리 굴절, 테두리 광원 전도, 이동하는 선택 렌즈를 적용하고, 휴대폰과 PC에서 라이트/다크 투명도와 120fps 성능을 확인해 줘."
+  short_description: "GlassomUI 3.3 단일 디자인 시스템(공식 토큰·.xg-* 컴포넌트 키트·4도형 리퀴드 글래스·120fps 파이프라인)을 적용해 모든 앱이 동일한 UI를 공유하게 합니다"
+  default_prompt: "$glassomui로 이 화면에 glassomui-all.css 공식 컴포넌트 키트와 4도형 리퀴드 글래스 굴절을 조립해 적용하고, check-ui.mjs로 디자인 시스템 통일성과 라이트/다크 120fps 성능을 검증해 줘."

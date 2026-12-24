@@ -1,0 +1,566 @@
+/* GlassomUI 3.3.0 Official UI Component Kit
+ * Scoped inside @layer glassomui.kit — zero global tag resets outside .xg-shell.
+ * Combine with glassomui-tokens.css + glassomui.css (or load glassomui-all.css).
+ */
+@layer glassomui.tokens, glassomui.optics, glassomui.kit;
+
+@layer glassomui.kit {
+  /* ── 1. Shell & Scoped Typography ──────────────────────────────────────── */
+  .xg-shell {
+    box-sizing: border-box;
+    min-height: 100vh;
+    min-height: 100svh;
+    padding: max(26px, env(safe-area-inset-top)) max(var(--xg-page-pad), env(safe-area-inset-right)) 64px max(var(--xg-page-pad), env(safe-area-inset-left));
+    font: 560 var(--xg-text-body)/1.42 var(--xg-font);
+    letter-spacing: var(--xg-tracking-body);
+    word-break: keep-all;
+    color: var(--xg-page-ink);
+    -webkit-font-smoothing: antialiased;
+  }
+  .xg-shell *, .xg-shell *::before, .xg-shell *::after { box-sizing: border-box; }
+  .xg-shell :where(h1, h2, h3, p, dl, dd) { margin: 0; }
+  .xg-shell :where(button, input, select, textarea) { color: inherit; font: inherit; letter-spacing: inherit; }
+  .xg-shell :where(button) { padding: 0; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .xg-shell :where(button:not([data-xg-pane]):not(.xg-btn)) { background: none; }
+  .xg-shell :where(button:disabled) { opacity: .55; cursor: default; }
+  .xg-shell [hidden] { display: none !important; }
+
+  .xg-h1, .xg-shell :where(h1) {
+    font-size: var(--xg-text-display);
+    font-weight: 790;
+    line-height: 1.1;
+    letter-spacing: var(--xg-tracking-display);
+  }
+  .xg-h2, .xg-shell :where(h2) {
+    font-size: var(--xg-text-title);
+    font-weight: 735;
+    line-height: 1.23;
+    letter-spacing: var(--xg-tracking-title);
+  }
+  .xg-subtitle {
+    font-size: var(--xg-text-subtitle);
+    font-weight: 680;
+    line-height: 1.3;
+    letter-spacing: -.028em;
+  }
+  .xg-muted, .xg-shell :where(p, small) {
+    color: var(--xg-muted);
+    font-size: var(--xg-text-caption);
+    font-weight: 510;
+  }
+  .xg-section-title {
+    font-size: var(--xg-text-title);
+    font-weight: 735;
+    letter-spacing: var(--xg-tracking-title);
+    margin: 4px 0 -2px 6px;
+  }
+  [data-xg-theme=dark] :where(.xg-topbar h1, .xg-section-title, .xg-quick-btn) {
+    text-shadow: 0 1px 4px #0005;
+  }
+  [data-xg-theme=light] :where(.xg-topbar h1, .xg-section-title, .xg-quick-btn) {
+    text-shadow: 0 1px 4px #fff6;
+  }
+
+  /* ── 2. Icon System ────────────────────────────────────────────────────── */
+  .xg-icon {
+    display: block;
+    flex: none;
+    width: 1em;
+    height: 1em;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.85;
+  }
+  .xg-icon-sprite {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  /* ── 3. Layout Primitives ──────────────────────────────────────────────── */
+  .xg-container {
+    width: 100%;
+    max-width: var(--xg-container-max);
+    margin-inline: auto;
+  }
+  .xg-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.14fr) minmax(0, 1fr);
+    gap: var(--xg-gap);
+    align-items: start;
+  }
+  .xg-grid--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .xg-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .xg-grid--auto { grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); }
+
+  .xg-stack {
+    display: grid;
+    gap: var(--xg-gap);
+    min-width: 0;
+  }
+  .xg-stack--sm { gap: var(--xg-space-3); }
+  .xg-stack--lg { gap: var(--xg-space-6); }
+
+  /* ── 4. Topbar & Floating Navigation ───────────────────────────────────── */
+  .xg-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--xg-space-3);
+    width: 100%;
+    max-width: var(--xg-container-max);
+    margin-inline: auto;
+  }
+  .xg-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .xg-nav {
+    display: flex;
+    align-items: center;
+    padding: 6px;
+    width: min(372px, calc(100% - 24px));
+    box-shadow: var(--xg-lift-float);
+  }
+  .xg-nav:not(.xg-nav--inline) {
+    position: fixed;
+    z-index: 5;
+    top: max(20px, calc(env(safe-area-inset-top) - 6px));
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .xg-nav > button, .xg-nav > a {
+    flex: 1;
+    min-width: 0;
+    min-height: var(--xg-touch-min);
+    height: 48px;
+    border-radius: var(--xg-radius-pill);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    font-size: 15px;
+    font-weight: 600;
+    text-decoration: none;
+    color: inherit;
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+  .xg-nav > :is([aria-current]:not([aria-current=false]), [aria-pressed=true], [aria-selected=true]),
+  .xg-segment > :is([aria-current]:not([aria-current=false]), [aria-pressed=true], [aria-selected=true]) {
+    color: var(--xg-accent);
+    font-weight: 740;
+  }
+  .xg-segment[role=group] > [aria-pressed=true] {
+    color: var(--xg-ink);
+  }
+  .xg-nav .xg-icon { font-size: 20px; }
+  .xg-nav .xg-bed { background: var(--xg-legibility); }
+  .xg-nav .xg-bed .xg-lens::before { background: var(--xg-highlight); }
+
+  /* ── 5. Glass Surfaces (4-Shape Canonical Containers) ──────────────────── */
+  .xg-card {
+    --xg-radius: var(--xg-radius-card);
+    padding: var(--xg-card-pad);
+    min-width: 0;
+  }
+  .xg-card--spacious {
+    padding: clamp(24px, 3.6vw, 40px);
+  }
+  .xg-squircle {
+    --xg-radius: var(--xg-radius-squircle);
+    aspect-ratio: 1;
+    padding: var(--xg-space-4);
+    display: grid;
+    place-items: center;
+    min-width: 0;
+  }
+  .xg-hero {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: clamp(12px, 1.45vw, 20px);
+    min-height: 108px;
+    padding: 16px clamp(18px, 2.3vw, 28px) 16px 18px;
+  }
+  .xg-hero h2 { font-size: clamp(22px, 2.4vw, 28px); margin-bottom: 3px; }
+  .xg-hero p { font-size: 15px; }
+
+  /* Subtle midnight-glass readability boost in dark mode (preserves full refraction) */
+  [data-xg-tone=light][data-xg-render=lens] :where(.xg-card, .xg-hero, .xg-opacity-bar, .xg-input-pill) {
+    background: color-mix(in srgb, var(--xg-legibility) 84%, #06132a);
+  }
+
+  /* ── 6. Modal / Bottom Sheet ───────────────────────────────────────────── */
+  .xg-sheet {
+    outline: none;
+    margin: auto;
+    max-width: none;
+    width: min(450px, calc(100% - 32px));
+    max-height: calc(100dvh - 44px);
+    padding: 0;
+    overflow: clip;
+    --xg-radius: var(--xg-radius-sheet);
+    box-shadow: var(--xg-lift-sheet);
+  }
+  .xg-sheet[open] {
+    display: flex;
+    flex-direction: column;
+  }
+  .xg-sheet::backdrop {
+    background: #10224065;
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+  .xg-sheet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--xg-space-3);
+    min-height: 74px;
+    border-bottom: 1px solid var(--xg-border);
+    padding: 14px 18px 14px var(--xg-card-pad);
+  }
+  .xg-sheet-body {
+    min-height: 0;
+    padding: 16px var(--xg-card-pad) 22px;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  [data-xg-motion=on] .xg-sheet[open] {
+    animation: xg-sheet-in var(--xg-dur-sheet) cubic-bezier(.17, .8, .24, 1);
+  }
+  @keyframes xg-sheet-in {
+    from { opacity: .25; transform: translateY(14px) scale(.98); }
+    to { opacity: 1; transform: none; }
+  }
+
+  /* ── 7. Buttons & Interactive Controls ─────────────────────────────────── */
+  .xg-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-width: var(--xg-touch-min);
+    min-height: var(--xg-touch-min);
+    padding: 0 18px;
+    border: 0;
+    border-radius: var(--xg-radius-pill);
+    font-size: 15px;
+    font-weight: 660;
+    line-height: 1.1;
+    text-decoration: none;
+    color: inherit;
+    background: var(--xg-highlight);
+    box-shadow: inset 0 1px 1.5px #ffffff55, 0 1px 3px #0822540a;
+    cursor: pointer;
+  }
+  .xg-btn .xg-icon { font-size: 1.08em; }
+  .xg-btn--primary {
+    background: var(--xg-progress);
+    color: var(--xg-paper);
+    box-shadow: none;
+  }
+  .xg-btn--ink {
+    background: var(--xg-ink);
+    color: var(--xg-paper);
+    box-shadow: none;
+  }
+  .xg-btn--ghost {
+    background: var(--xg-tonal);
+    box-shadow: none;
+  }
+  .xg-btn--full { width: 100%; }
+
+  .xg-icon-btn {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    min-width: var(--xg-touch-min);
+    min-height: var(--xg-touch-min);
+    padding: 0;
+    border: 0;
+    border-radius: var(--xg-radius-circle);
+    font-size: 22px;
+    flex: none;
+    cursor: pointer;
+  }
+  .xg-icon-btn:not([data-xg-pane]) {
+    background: var(--xg-highlight);
+    box-shadow: inset 0 1px 1.5px #ffffff55, 0 1px 3px #0822540a;
+  }
+
+  .xg-segment {
+    display: flex;
+    align-items: center;
+    padding: 5px;
+    gap: 2px;
+    border-radius: var(--xg-radius-pill);
+  }
+  .xg-card .xg-segment:not([data-xg-pane]),
+  .xg-sheet .xg-segment:not([data-xg-pane]) {
+    background: var(--xg-border);
+  }
+  .xg-segment > button {
+    flex: 1;
+    min-width: 0;
+    min-height: var(--xg-touch-min);
+    border-radius: var(--xg-radius-pill);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 15px;
+    font-weight: 600;
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+
+  .xg-quick-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    align-items: start;
+  }
+  .xg-quick-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    font-size: 16px;
+    font-weight: 710;
+    border-radius: 22px;
+    min-width: 0;
+    min-height: var(--xg-touch-min);
+    background: none;
+    border: 0;
+    color: inherit;
+    cursor: pointer;
+  }
+  .xg-quick-btn small { color: inherit; opacity: .92; font-size: 13px; font-weight: 540; }
+  .xg-quick-tile {
+    width: clamp(72px, 8.4vw, 96px);
+    aspect-ratio: 1;
+    display: grid;
+    place-items: center;
+    font-size: 34px;
+    margin-bottom: 8px;
+  }
+  .xg-quick-btn[aria-pressed=true] .xg-quick-tile {
+    color: var(--xg-brand-accent, #0062c8);
+    background: linear-gradient(150deg, #fff, #ddebfff5 78%);
+    box-shadow: inset 0 1px 4px #fff, 0 6px 20px #0625402e;
+  }
+
+  .xg-opacity-bar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) 3.1em;
+    align-items: center;
+    gap: 14px;
+    padding: 8px 20px;
+    font-weight: 650;
+  }
+  .xg-opacity-bar output {
+    font-size: 17px;
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+  }
+  .xg-sheet-body .xg-opacity-bar {
+    padding: 12px 0;
+    border-top: 1px solid var(--xg-border);
+    gap: 8px;
+    font-size: 15px;
+  }
+
+  .xg-input-pill {
+    display: flex;
+    align-items: center;
+    padding: 7px 8px 7px 22px;
+    gap: 8px;
+  }
+  .xg-input-pill input {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    background: none;
+    border: 0;
+    outline: none;
+  }
+  .xg-input-pill input::placeholder { color: var(--xg-muted); }
+
+  /* ── 8. Data Display, Lists, Badges & Toast ────────────────────────────── */
+  .xg-list {
+    display: flex;
+    flex-direction: column;
+  }
+  .xg-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 56px;
+  }
+  .xg-row:first-child { margin-top: -6px; }
+  .xg-row:last-child { margin-bottom: -6px; }
+  .xg-row + .xg-row { border-top: 1px solid var(--xg-border); }
+  .xg-row > span { min-width: 0; }
+
+  .xg-metric {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    margin: 18px 0 22px;
+  }
+  .xg-kpi {
+    display: block;
+    font-size: var(--xg-text-kpi);
+    line-height: 1.1;
+    font-weight: 735;
+    letter-spacing: var(--xg-tracking-kpi);
+    font-variant-numeric: tabular-nums;
+  }
+  .xg-kpi-unit {
+    color: inherit;
+    font-size: .52em;
+    vertical-align: .6em;
+    margin-left: 3px;
+  }
+  .xg-spark {
+    min-width: 0;
+    width: 58%;
+    color: var(--xg-progress);
+    overflow: visible;
+  }
+  .xg-stats {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 16px;
+    border-top: 1px solid var(--xg-border);
+    font-size: 15px;
+  }
+  .xg-stats > span { display: inline-flex; align-items: center; gap: 7px; }
+  .xg-stats .xg-icon { font-size: 19px; color: var(--xg-accent); }
+  .xg-stats b { font-weight: 710; margin-left: 3px; }
+
+  .xg-meter {
+    height: 10px;
+    border-radius: var(--xg-radius-pill);
+    background: var(--xg-border);
+    overflow: hidden;
+    margin: 18px 0 10px;
+  }
+  .xg-meter > div {
+    height: 100%;
+    border-radius: var(--xg-radius-pill);
+    background: var(--xg-progress);
+  }
+  [data-xg-motion=on] .xg-meter > div { transition: width .32s ease; }
+
+  .xg-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 11px;
+    border-radius: var(--xg-radius-pill);
+    font-size: 13px;
+    font-weight: 660;
+    background: var(--xg-tonal);
+    color: var(--xg-ink);
+  }
+  .xg-badge--accent { color: var(--xg-accent); }
+  .xg-badge--success { color: var(--xg-success); }
+
+  .xg-status-badge {
+    display: grid;
+    place-items: center;
+    width: clamp(60px, 6.4vw, 76px);
+    aspect-ratio: 1;
+    border-radius: var(--xg-radius-circle);
+    font-size: 34px;
+    flex: none;
+    color: #fff;
+    background: linear-gradient(147deg, #cddff974, #83ddff42 45%, #30d6dd);
+    box-shadow: inset 0 1px 2px #fff4;
+  }
+  [data-xg-tone=dark] .xg-status-badge {
+    background: linear-gradient(147deg, #e6fdf4a0, #80eddd85);
+    color: #006255;
+  }
+
+  .xg-toast {
+    position: fixed;
+    bottom: 20%;
+    left: 50%;
+    z-index: 10;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: 85%;
+    padding: 13px 22px;
+    border-radius: 18px;
+    background: #0a172bee;
+    color: #fff;
+    font-size: 15px;
+    box-shadow: 0 8px 30px #06133024;
+  }
+
+  /* ── 9. Responsive & Accessibility ─────────────────────────────────────── */
+  @media (min-width: 851px) {
+    .xg-shell--with-nav {
+      padding-top: clamp(30px, 5.5vh, 65px);
+    }
+    .xg-shell--with-nav .xg-nav:not(.xg-nav--inline) {
+      top: calc(clamp(30px, 5.5vh, 65px) - 6px);
+    }
+    .xg-shell--with-nav .xg-page {
+      padding-top: clamp(38px, 11vh, 116px);
+    }
+  }
+  @media (max-width: 850px) {
+    .xg-shell {
+      padding-top: max(14px, env(safe-area-inset-top));
+      padding-bottom: calc(108px + env(safe-area-inset-bottom));
+    }
+    .xg-shell--with-nav .xg-page { padding-top: var(--xg-space-4); }
+    .xg-container, .xg-topbar { max-width: 544px; }
+    .xg-grid { grid-template-columns: minmax(0, 1fr); }
+    .xg-card { --xg-radius: var(--xg-radius-card-sm); }
+    .xg-icon-btn { width: 44px; height: 44px; font-size: 20px; }
+    .xg-nav:not(.xg-nav--inline) {
+      bottom: calc(12px + env(safe-area-inset-bottom));
+      top: auto;
+      width: min(450px, calc(100% - 24px));
+    }
+    .xg-nav > button, .xg-nav > a {
+      flex-direction: column;
+      font-size: 13px;
+      gap: 2px;
+      height: 56px;
+    }
+    .xg-hero { min-height: 92px; padding: 14px 18px 14px 14px; gap: 12px; }
+    .xg-status-badge { width: clamp(54px, 15vw, 68px); font-size: 28px; }
+    .xg-opacity-bar { padding: 6px 16px; gap: 10px; font-size: 15px; }
+  }
+  @media (max-width: 370px) {
+    .xg-shell { --xg-page-pad: 12px; --xg-card-pad: 16px; }
+    .xg-actions { gap: 6px; }
+    .xg-hero { padding-inline: 12px 14px; gap: 8px; }
+    .xg-btn { padding-inline: 12px; font-size: 14px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .xg-sheet[open] { animation: none; }
+    .xg-meter > div { transition: none; }
+  }
+}

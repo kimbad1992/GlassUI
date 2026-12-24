@@ -1,55 +1,52 @@
-# 웹에서 시작하기
+# 웹에서 시작하기 (GlassomUI 3.3 디자인 시스템)
 
-[독립 예제](../assets/demo/index.html)는 홈, 할 일, 빛 실험, 설정, 드래그 가능한 풍경 화면을 포함한다. [웹 렌더러](../assets/web/glassomui.js)와 [공통 CSS](../assets/web/glassomui.css)는 외부 패키지와 네트워크 없이 동작한다.
+[디자인 시스템 카탈로그](../assets/catalog/index.html)에서 모든 공식 토큰과 `.xg-*` 컴포넌트를 실시간으로 확인할 수 있고, [독립 앱 예제](../assets/demo/index.html)는 홈·할 일·빛 실험·설정·풍경 화면을 포함한다. [웹 번들](../assets/web/)은 외부 패키지와 네트워크 없이 동작한다.
 
-## 실행
+## 실행 및 1-Link 연결
 
 `SKILL.md` 폴더에서 Python 3.9 이상으로 실행한다. 대상 파일이나 기존 프로젝트의 폴더를 덮어쓰지 않는다.
 
 ```sh
+python3 scripts/export.py catalog ../GlassomUI-Catalog.html
 python3 scripts/export.py demo ../glassomui-demo.html
 python3 scripts/export.py prism ../GlassomUI-Prism.html
 python3 scripts/export.py web ../glass-example/glass
+python3 scripts/export.py templates ../glass-example/templates
 python3 scripts/export.py fonts ../glass-example/fonts
 ```
 
-첫 번째 명령은 예시 일러스트, 글꼴, 스타일, 스크립트를 HTML 안에 넣는다. 파일을 직접 열 때는 이 버전을 쓴다. 원본 `assets/demo/index.html`은 브라우저의 로컬 파일 정책에 따라 옆 폴더의 사진을 캔버스에 그릴 수 없다. 개발 중에는 `assets`를 루트로 로컬 서버를 실행한 뒤 `/demo/`에 접속한다. `#showcase`를 붙이면 풍경 화면에서 시작한다.
+`export.py web`은 다음 7개 파일을 복사한다:
+- **`glassomui-all.css`** (권장 1-Link 통합 번들: 토큰 + 광학 엔진 + 공식 컴포넌트 키트)
+- 모듈 분리용 `glassomui-tokens.css`, `glassomui.css`, `glassomui-kit.css` (`@layer glassomui.tokens, glassomui.optics, glassomui.kit` 계층 격리)
+- `glassomui.js` (WebGL 2 · Canvas 2D 렌더러), `glassomui-icons.svg` (24종 공식 SVG 스프라이트), `glassomui-tailwind.preset.js` (Tailwind 토큰 프리셋)
 
-다음 두 명령으로 웹 파일과 예제용 한글 글꼴을 내보낸다. 자체 글꼴이 있는 제품에서는 글꼴 내보내기와 아래의 글꼴 링크를 생략한다. 다음을 `../glass-example/index.html`에 저장하면 바로 실행할 수 있다.
+별도 커스텀 CSS 없이 `glassomui-all.css`와 `glassomui.js`만 연결하면 모든 프로젝트가 동일한 GlassomUI UI를 즉시 공유한다. 아래를 `../glass-example/index.html`에 저장하거나 `templates/dashboard.html`을 그대로 출발점으로 삼는다.
 
 ```html
 <!doctype html>
 <html lang="ko">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>책장</title>
 <link rel="stylesheet" href="./fonts/pretendard.css">
-<link rel="stylesheet" href="./glass/glassomui.css">
-<style>
-  body { margin: 0; font: 16px/1.5 "Pretendard Variable",system-ui,sans-serif; }
-  #shelf { padding: 24px 16px; min-height: 100svh; box-sizing: border-box; }
-  article { max-width: 440px; margin: 12vh auto; padding: 22px; }
-  h1 { margin: 0 0 18px; font-size: 24px; }
-  [data-xg-tabs] { display: flex; background: var(--xg-border); padding: 5px; }
-  button { flex: 1; min-height: 44px; font: inherit; border: 0; background: none; border-radius: 99px; }
-  .amount { display: flex; justify-content: space-between; margin: 20px 0 8px; }
-</style>
-<main id="shelf">
-  <article data-xg-pane>
-    <h1>책장</h1>
-    <div role="group" data-xg-tabs aria-label="책 분류">
-      <button type="button" data-xg-action aria-pressed="true">읽는 중</button>
-      <button type="button" data-xg-action aria-pressed="false">완독</button>
-    </div>
-    <p id="result" aria-live="polite">읽는 중 3권</p>
-    <div class="amount">
-      <label for="veil">유리 불투명도</label>
-      <output for="veil" data-xg-output aria-hidden="true">50%</output>
-    </div>
-    <div data-xg-opacity>
-      <input id="veil" type="range" min="0" max="100" step="1" value="50">
-    </div>
-  </article>
+<link rel="stylesheet" href="./glass/glassomui-all.css">
+<body style="margin:0;background:var(--xg-backdrop)">
+<main id="shelf" class="xg-shell">
+  <div class="xg-container xg-stack" style="max-width:460px;margin-top:8vh">
+    <article class="xg-card xg-stack xg-stack--sm" data-xg-pane>
+      <h1>책장</h1>
+      <div class="xg-segment" role="group" data-xg-tabs aria-label="책 분류">
+        <button type="button" data-xg-action aria-pressed="true">읽는 중</button>
+        <button type="button" data-xg-action aria-pressed="false">완독</button>
+      </div>
+      <p id="result" aria-live="polite">읽는 중 3권</p>
+      <div class="xg-opacity-bar">
+        <label for="veil">유리 불투명도</label>
+        <span data-xg-opacity><input id="veil" type="range" min="0" max="100" value="50"></span>
+        <output for="veil" data-xg-output aria-hidden="true">50%</output>
+      </div>
+    </article>
+  </div>
 </main>
 <script src="./glass/glassomui.js"></script>
 <script>
@@ -63,8 +60,33 @@ python3 scripts/export.py fonts ../glass-example/fonts
     };
   });
 </script>
+</body>
 </html>
 ```
+
+### 브랜드 슬롯 커스터마이징 (허용 범위)
+유리 질감·반경·패딩·타이포 스케일은 잠그고, 브랜드 포인트가 필요할 때만 `:root` 또는 마운트 루트에 아래 변수만 지정한다:
+```css
+:root {
+  --xg-brand-accent: #5b21b6;
+  --xg-brand-accent-dark: #e2c4ff;
+  --xg-brand-progress: #7c3aed;
+  --xg-brand-progress-dark: #c084fc;
+}
+```
+브랜드 슬롯을 바꾸면 강조 버튼(`.xg-btn--primary`), 진행선(`.xg-meter`, `.xg-spark`, 슬라이더), 활성 스위치(`[data-xg-switch][aria-checked=true]`), 활성 빠른 제어 타일, 활성 탭 텍스트가 일괄 연동된다.
+
+### Tailwind CSS 연동 시 `@layer` 순서 규칙
+`glassomui-all.css`는 `@layer glassomui.tokens, glassomui.optics, glassomui.kit` 계층을 사용한다. Tailwind의 `@layer base`(Preflight)가 GlassomUI 키트를 덮어쓰지 않도록 진입 CSS 최상단에 계층 순서를 선언한다:
+```css
+@layer base, glassomui.tokens, glassomui.optics, glassomui.kit, components, utilities;
+```
+Tailwind v3는 기본적으로 레이어가 없는 Preflight를 출력하므로, `tailwind.config.js`에 `presets: [require('./glass/glassomui-tailwind.preset.js')]`와 `corePlugins: { preflight: false }`를 두거나 `@tailwind base`를 `@layer base { ... }`로 감싼다.
+
+### 모달 시트 & 초기 사진 배경 연결 패턴
+- `<dialog class="xg-sheet" data-xg-float>`는 마운트 루트(`#app`)의 직계 형제로 두고 `sheet.showModal()` / `sheet.close()` 직후 `ui.refresh()`를 호출해 캔버스 좌표를 즉시 동기화한다. 시트 내부의 닫기 버튼·불투명도 바에는 `data-xg-pane`을 중복 지정하지 않는다.
+- 초기 사진 배경은 먼저 `GlassomUI.mount(root, {theme: 'dark', opacity: 22, background: 'azure'})`로 즉시 마운트한 뒤 `photo.decode().then(() => ui.update({background: photo}))`로 교체한다(네트워크/로컬 로딩 지연을 차단하지 않음).
+- `node scripts/check-ui.mjs <page.html>`는 로컬 HTML 경로를 자동으로 임시 `http://127.0.0.1` 서버로 열어 검증하므로, 로컬 이미지 배경과 외부 `glassomui-icons.svg` 참조도 `file://` CORS 제약 없이 그대로 검사된다.
 
 이것은 파일 한 장으로 따라 할 수 있는 예시다. 콘텐츠 보안 정책이 인라인 코드를 제한하는 사이트는 CSS와 초기화 코드를 각자의 정적 파일로 옮긴다. 재질의 변위 이미지에는 `data:` 이미지 허용이 필요하다. 사진 선택 기능은 `blob:` 이미지, 예제의 내장 글꼴은 `data:` 글꼴을 쓴다. 사이트 정책을 일괄 완화하지 않는다.
 
@@ -143,10 +165,12 @@ React와 Vue 등에서는 클라이언트의 DOM 배치가 끝난 뒤 마운트�
 ## 검사
 
 ```sh
-# Playwright와 Chromium이 준비된 프로젝트에서 실행한다.
-node /path/to/glassomui/scripts/check.mjs
-# 이미 내보낸 파일이 있다면 경로를 추가한다.
-node /path/to/glassomui/scripts/check.mjs /path/to/glassomui-demo.html
+# 1) 디자인 토큰 동기화 검사
+python3 /path/to/glassomui/scripts/sync_tokens.py --check
+# 2) 디자인 시스템 UI 정합성 검사 (토큰, 금지 스타일, 44px 터치 영역, 반경, 오버플로)
+node /path/to/glassomui/scripts/check-ui.mjs /path/to/your-page.html
+# 3) 광학·증분 갱신·접근성 회귀 검사
+REQUIRE_WEBGL=1 node /path/to/glassomui/scripts/check.mjs /path/to/glassomui-demo.html
 ```
 
 `PLAYWRIGHT_MODULE`로 Playwright 또는 playwright-core 모듈 경로를, `CHROMIUM_PATH`로 Chromium 실행 파일을 지정할 수 있다. `REQUIRE_WEBGL=1`이면 기본 경로가 WebGL 2를 쓰지 못할 때 실패한다. 최종 점검은 제품의 실제 브라우저에서 [광학 검사](optics.md)를 반복한다.

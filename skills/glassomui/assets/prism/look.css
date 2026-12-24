@@ -16,15 +16,16 @@
   user-select:none;
   -webkit-user-select:none;
   -webkit-tap-highlight-color:transparent;
-  --ink:#091b31;--detail:#192e46;--tonal:#06264416;--line:#08234322;--accent:#004299;--good:#007764;
+  /* Canonical GlassomUI Design System token values (synced with tokens.json v3.3.0) */
+  --ink:#07121e;--detail:#152a42;--tonal:rgb(6 38 68 / .09);--line:rgb(27 42 62 / .15);--accent:#003873;--good:#007764;
   --plot1:#0047aa;--plot2:#4d2da3;--plot3:#005f52;--lens:rgba(255,255,255,.36);
-  --opaque:#edf4fb;--veil:rgb(240 247 255 / .7);--p:50%;--slot:0;
+  --opaque:#edf4fd;--veil:rgb(240 247 255 / .7);--p:50%;--slot:0;
 }
 #prism-glassom[data-night], #prism-glassom .pg-double[data-night]{
   color-scheme:dark;
-  --ink:#fbfcff;--detail:#e2edfd;--tonal:#e3efff1f;--line:#ecf4ff30;--accent:#cde5ff;--good:#80edd9;
+  --ink:#ffffff;--detail:#e5f2ff;--tonal:rgb(227 239 255 / .12);--line:rgb(224 242 255 / .22);--accent:#c1efff;--good:#80edd9;
   --plot1:#81caff;--plot2:#c5a8ff;--plot3:#77ebd8;--lens:#c5e5ff2e;
-  --opaque:#102035;--veil:rgb(9 24 45 / .77);
+  --opaque:#14263f;--veil:rgb(9 24 45 / .77);
 }
 #prism-glassom *, #prism-glassom *::before,#prism-glassom *::after {box-sizing:border-box}
 #prism-glassom [hidden]{display:none!important}
@@ -48,7 +49,7 @@
   --card-width:min(100% - 2 * var(--gutter),442px);
   --card-height:clamp(224px,39cqw,258px);
   --padding:clamp(22px,6.7cqw,34px);
-  --panel-radius:clamp(26px,6.8cqw,32px);
+  --panel-radius:clamp(24px,6.4cqw,28px);
   --nav-height:clamp(72px,13.2cqw,80px);
   --nav-width:min(100% - 2 * var(--gutter),394px);
   --gap-top:clamp(20px,4.3cqw,40px);

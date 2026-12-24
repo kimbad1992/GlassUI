@@ -28,7 +28,7 @@ python3 scripts/export.py glsl ../glass-shader
 
 ## Android
 
-[GlassOptics.java](../assets/native/android/GlassOptics.java)를 패키지 `dev.glassomui` 아래에 추가한다. Java 17 문법을 쓰며 compileSdk 33 이상이 필요하다. [Android RuntimeShader](https://developer.android.com/reference/android/graphics/RuntimeShader)는 API 33부터 제공된다. 하드웨어 캔버스에서 AGSL을 사용한다. 구형 단말, 소프트웨어 캔버스 또는 지원하지 않는 셰이더에서는 입력 장면과 베일로 그린다. 투명도 줄이기나 배경 준비 전에는 단색으로 표시한다.
+[GlassOptics.java](../assets/native/android/GlassOptics.java)와 자동 동기화된 디자인 토큰 [GlassomTokens.java](../assets/native/android/GlassomTokens.java)(`tokens.json` 원본)를 패키지 `dev.glassomui` 아래에 함께 추가한다. 반경(`GlassomTokens.RadiusDp.CARD = 28f`), 여백(`GlassomTokens.SpacingDp`), 다크/라이트 팔레트(`GlassomTokens.Dark` / `Light`)를 웹과 동일하게 참조한다. Java 17 문법을 쓰며 compileSdk 33 이상이 필요하다. [Android RuntimeShader](https://developer.android.com/reference/android/graphics/RuntimeShader)는 API 33부터 제공된다. 하드웨어 캔버스에서 AGSL을 사용한다. 구형 단말, 소프트웨어 캔버스 또는 지원하지 않는 셰이더에서는 입력 장면과 베일로 그린다. 투명도 줄이기나 배경 준비 전에는 단색으로 표시한다.
 
 ```java
 // View가 초기화될 때 한 번 생성한다.
@@ -46,12 +46,14 @@ glass.draw(canvas, bounds, 0, 50, GlassOptics.Role.PANE,
 ```
 
 API 33 이상에서 비트맵을 입력으로 쓰는 경우 각 `BitmapShader`에 `setFilterMode(BitmapShader.FILTER_MODE_LINEAR)`를 설정한다. 확대되는 가장자리에서 원본 화소 사이를 보간한다.
+- **테마별 `illumination` 준비:** 다크 모드에서는 원본 장면을 `5.2dp` 3-패스 분리형 박스/가우시안 블러로 넘겨 야경·광원이 테두리를 타고 선명하게 번지게 한다. 라이트 모드에서는 밝게 보정된 기본 장면(유백색 워시 이전)을 블러해 넘겨 어두운 배경과 밝은 카드 사이의 과도한 채도 튐을 방지한다.
+- **`GlassomTokens.java` 토큰 이름:** 카드 반경은 `RadiusDp.CARD = 28f` / `RadiusDp.CARD_COMPACT = 24f`(모바일), 타이포는 `TypographySp.DISPLAY` · `TITLE` · `SUBTITLE` · `BODY` · `CAPTION` · `KPI`, 팔레트는 `Dark.*` / `Light.*`를 사용한다.
 
 조작부마다 입력이 다르면 렌더러를 구분하거나 적절한 장면으로 갱신한다. `supportsRefraction()`은 엔진 준비 여부를 반환한다. 실제 Canvas의 하드웨어 가속 여부도 확인한다. Compose는 `drawWithContent`나 별도 배경 노드에서 같은 좌표계의 배경과 도형을 그린 다음 접근 가능한 컨트롤을 올린다. 부모 앱의 모션, 접근성, 터치 영역, 선택 상태 처리를 유지한다.
 
 ## Apple 플랫폼
 
-[SwiftUI 적용 코드](../assets/native/apple/GlassomUI.swift)와 [Metal 함수](../assets/native/apple/GlassomUI.metal)를 같은 앱 타깃의 기본 라이브러리에 포함한다. iOS 17·macOS 14 이상에서 [layerEffect](https://developer.apple.com/documentation/swiftui/view/layereffect%28_%3Amaxsampleoffset%3Aisenabled%3A%29)와 [Shader.Argument](https://developer.apple.com/documentation/swiftui/shader/argument)를 사용한다. 레이어 범위, 판의 위치와 크기, 반경, 베일, 역할, 대비, 화면 배율 순서가 두 파일에서 같아야 한다.
+[SwiftUI 적용 코드](../assets/native/apple/GlassomUI.swift), [Metal 함수](../assets/native/apple/GlassomUI.metal), 그리고 자동 동기화된 디자인 토큰 [GlassomTokens.swift](../assets/native/apple/GlassomTokens.swift)(`tokens.json` 원본)를 같은 앱 타깃에 포함한다. 반경(`GlassomTokens.Radius.card = 28`), 여백(`GlassomTokens.Spacing`), 라이트/다크 팔레트(`GlassomTokens.light` / `.dark`)를 웹과 동일하게 맞춘다. iOS 17·macOS 14 이상에서 [layerEffect](https://developer.apple.com/documentation/swiftui/view/layereffect%28_%3Amaxsampleoffset%3Aisenabled%3A%29)와 [Shader.Argument](https://developer.apple.com/documentation/swiftui/shader/argument)를 사용한다. 레이어 범위, 판의 위치와 크기, 반경, 베일, 역할, 대비, 화면 배율 순서가 두 파일에서 같아야 한다.
 
 ```swift
 import SwiftUI
@@ -87,8 +89,12 @@ SwiftUI는 `maxSampleOffset`을 계산할 때 2단 TIR 윤곽선 광도파관의
 - `viewport`는 프레임버퍼 왼쪽 **아래**를 원점으로 한 `(x, y, width, height)`, 단위는 물리 픽셀이다. `unit`은 논리 픽셀당 물리 픽셀 수, `radius`는 물리 픽셀이다.
 - `uvRect`는 판 왼쪽 **위**에 대응하는 UV와 부호 있는 UV 길이다. 위가 `v=0`인 전체 장면 `W×H`에서 판의 왼쪽 위가 `(x,y)`라면 `(x/W,y/H,w/W,h/H)`다. 위가 `v=1`이면 `(x/W,1-y/H,w/W,-h/H)`다.
 - `opacity`는 0~1, `contrast`는 0 또는 1, `role`은 표의 번호다. 세 텍스처를 선형 보간과 `CLAMP_TO_EDGE`로 바인딩한다. 읽는 텍스처와 쓰는 프레임버퍼는 분리한다.
-- 출력은 피복률을 알파에 넣은 일반 RGBA다. 불투명한 배경에 `SRC_ALPHA, ONE_MINUS_SRC_ALPHA`를 적용하고 뒤에 전경을 그린다. 렌더러가 요구하는 색공간과 알파 규약을 점검한다.
+- 출력은 피복률을 알파에 넣은 일반 RGBA다. 불투명한 배경에 `SRC_ALPHA, ONE_MINUS_SRC_ALPHA`를 적용하고 뒤에 전경을 그린다. `glass.frag`는 별도의 `theme` 유니폼이나 그림자·명암 보정 워시를 내장하지 않으므로, 호스트에서 [광학 규격](optics.md)의 다크/라이트 배경 노출 보정과 `tokens.json`의 그림자(`elevation.*`)를 함께 적용한다. 렌더러가 요구하는 색공간과 알파 규약을 점검한다.
 
 ## 검증 범위
 
-3.2의 독립 [glass.frag](../assets/native/glsl/glass.frag)를 Windows Chrome 159 WebGL 2에서 컴파일 검증했고, 동일한 4도형 광학식·TIR 광도파관 수식을 웹 WebGL 2 / Canvas 2D (`check.mjs`, `prism.mjs`), Android AGSL ([GlassOptics.java](../assets/native/android/GlassOptics.java)), Apple Metal ([GlassomUI.metal](../assets/native/apple/GlassomUI.metal))에 1:1 동기화했다. 이전 3.1 Java 바인딩은 Android SDK 36 · Java 17 컴파일 및 Skia RuntimeEffect에서 확인한 이력이 있으나, 3.2의 셰이더 갱신분은 실물 Android 단말·에뮬레이터, Android SDK 재컴파일, Xcode SwiftUI·Metal 빌드, iPhone 렌더링까지 포함해 검증하지 못했다. 대상 기기에서 접근성 설정, 고배율 화면, 창의 열림과 닫힘, 전체 장면의 위치를 추가로 점검한다.
+3.3 기준 크로스 플랫폼 검증 결과:
+- **웹 (Vanilla 1-Link & Tailwind Preset + 브랜드 슬롯):** Windows Chrome 159 WebGL 2 / Canvas 2D (`check.mjs`, `prism.mjs`, `check-ui.mjs`, `measure.mjs --steady`) 실측 통과.
+- **독립 GLSL (`glass.frag` + `tokens.json`):** Windows Chrome 159 WebGL 2에서 원본 셰이더 무수정 컴파일(`glErr: 0`) 및 다크/라이트 4도형 렌더링 확인.
+- **Android 네이티브 (`GlassOptics.java` + `GlassomTokens.java`):** JDK 21(`--release 17`) + Android SDK 36(`aapt2`/`d8`/`apksigner`) 무오류 컴파일 및 실구동 Android API 36 에뮬레이터(`1440×3120 @ 560dpi`)에서 하드웨어 가속 AGSL `RuntimeShader` 실행(`supportsRefraction=true`, `hwAccel=true`)과 다크/라이트 렌더링 검증 완료.
+- **Apple (SwiftUI / Metal):** `GlassomTokens.swift` · `GlassomUI.swift` · `GlassomUI.metal` 간 7개 셰이더 인자 순서·타입 및 `tokens.json` 1:1 정적 일치 확인 완료. 실물 Xcode 빌드 및 iPhone/macOS 렌더링은 Apple 기기 환경에서 추후 확인한다.

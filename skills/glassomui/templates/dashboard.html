@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>GlassomUI · Dashboard Blueprint</title>
+<link rel="stylesheet" href="./glass/glassomui-all.css">
+<script defer src="./glass/glassomui.js"></script>
+</head>
+<body style="margin:0;background:var(--xg-backdrop)">
+<div id="app" class="xg-shell xg-shell--with-nav">
+  <header class="xg-topbar">
+    <h1>대시보드</h1>
+    <div class="xg-actions">
+      <button type="button" class="xg-icon-btn" id="theme-btn" data-xg-pane="circle" data-xg-action aria-label="테마 전환">◐</button>
+    </div>
+  </header>
+
+  <nav class="xg-nav" data-xg-float="pill" data-xg-tabs aria-label="주 메뉴">
+    <button type="button" aria-current="page">홈</button>
+    <button type="button">활동</button>
+    <button type="button">설정</button>
+  </nav>
+
+  <main class="xg-container">
+    <section class="xg-page xg-grid">
+      <div class="xg-stack">
+        <div class="xg-hero" data-xg-pane="pill">
+          <span class="xg-status-badge" aria-hidden="true">✓</span>
+          <div>
+            <h2>모두 정상</h2>
+            <p>서비스 12개 · 정상 운영 중</p>
+          </div>
+          <button type="button" class="xg-btn" data-xg-action>상세 보기</button>
+        </div>
+
+        <h2 class="xg-section-title">빠른 제어</h2>
+        <div class="xg-quick-grid">
+          <button type="button" class="xg-quick-btn" aria-pressed="true">
+            <span class="xg-quick-tile" data-xg-pane="circle" data-xg-action>☀</span>
+            조명<small>켜짐</small>
+          </button>
+          <button type="button" class="xg-quick-btn" aria-pressed="false">
+            <span class="xg-quick-tile" data-xg-pane="circle" data-xg-action>❄</span>
+            공조<small>꺼짐</small>
+          </button>
+          <button type="button" class="xg-quick-btn" aria-pressed="false">
+            <span class="xg-quick-tile" data-xg-pane="circle" data-xg-action>⚡</span>
+            절전<small>꺼짐</small>
+          </button>
+        </div>
+
+        <div class="xg-opacity-bar" data-xg-pane="pill">
+          <label for="op">유리 불투명도</label>
+          <span data-xg-opacity><input id="op" type="range" min="0" max="100" value="22"></span>
+          <output for="op" data-xg-output aria-hidden="true">22%</output>
+        </div>
+      </div>
+
+      <div class="xg-stack">
+        <article class="xg-card" data-xg-pane>
+          <div class="xg-topbar">
+            <h2>실시간 지표</h2>
+            <span class="xg-badge xg-badge--success">안정</span>
+          </div>
+          <div class="xg-metric">
+            <div>
+              <strong class="xg-kpi">23.4<small class="xg-kpi-unit">°C</small></strong>
+              <p>실내 온도</p>
+            </div>
+            <svg class="xg-spark" viewBox="0 0 220 68" aria-hidden="true">
+              <path fill="none" stroke="currentColor" stroke-width="2.4" d="M0 52 Q24 38 48 42 T96 34 T144 22 T214 12"/>
+              <circle cx="214" cy="12" r="4.5" fill="currentColor"/>
+            </svg>
+          </div>
+          <div class="xg-stats">
+            <span>습도 <b>47%</b></span>
+            <span>공기질 <b>좋음</b></span>
+          </div>
+        </article>
+
+        <div class="xg-card xg-list" data-xg-pane>
+          <div class="xg-row">
+            <span id="sw-auto">자동 스케줄</span>
+            <button type="button" role="switch" aria-checked="true" data-xg-switch aria-labelledby="sw-auto"></button>
+          </div>
+          <div class="xg-row">
+            <span id="sw-away">외출 모드</span>
+            <button type="button" role="switch" aria-checked="false" data-xg-switch aria-labelledby="sw-away"></button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<script>
+  window.addEventListener('DOMContentLoaded', () => {
+    let theme = 'dark';
+    const root = document.getElementById('app');
+    const ui = GlassomUI.mount(root, {theme, opacity: 22, background: 'azure'});
+    document.getElementById('theme-btn').onclick = e => {
+      theme = theme === 'dark' ? 'light' : 'dark';
+      ui.transition({theme}, e.currentTarget);
+    };
+    root.querySelectorAll('.xg-nav button').forEach(btn => {
+      btn.onclick = () => {
+        root.querySelectorAll('.xg-nav button').forEach(b => b === btn ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+      };
+    });
+    root.querySelectorAll('.xg-quick-btn').forEach(btn => {
+      btn.onclick = () => {
+        const on = btn.getAttribute('aria-pressed') !== 'true';
+        btn.setAttribute('aria-pressed', String(on));
+        btn.querySelector('small').textContent = on ? '켜짐' : '꺼짐';
+        ui.refresh();
+      };
+    });
+    root.querySelectorAll('[data-xg-switch]').forEach(sw => {
+      sw.onclick = () => sw.setAttribute('aria-checked', String(sw.getAttribute('aria-checked') !== 'true'));
+    });
+  });
+</script>
+</body>
+</html>

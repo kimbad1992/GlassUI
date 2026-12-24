@@ -1,4 +1,7 @@
-/* GlassomUI. The material stays behind content and never intercepts input. */
+/* GlassomUI 3.3.0 Optical Engine Styles. The material stays behind content and never intercepts input. */
+@layer glassomui.tokens, glassomui.optics, glassomui.kit;
+
+@layer glassomui.optics {
 .xg-glass {
   --xg-warp: blur(0px);
   --xg-radius: 9999px;
@@ -69,12 +72,12 @@
 .xg-glass,.xg-field,.xg-wash,.xg-surface,.xg-bed,.xg-line {pointer-events:none}
 :where([data-xg-root]) {
   position:relative;isolation:isolate;
-  --xg-ink:#07121e;--xg-muted:#152a42;--xg-accent:#003873;--xg-progress:#006cd7;
+  --xg-ink:#07121e;--xg-muted:#152a42;--xg-accent:var(--xg-brand-accent,#003873);--xg-progress:var(--xg-brand-progress,#006cd7);
   --xg-highlight:rgb(255 255 255 / .27);--xg-border:rgb(27 42 62 / .15);
   --xg-page-ink:#fff;--xg-paper:#edf4fd;--xg-lift:0 8px 22px #06133029,0 1px 3px #0c172612;
 }
 :where([data-xg-root][data-xg-tone=light]) {
-  --xg-ink:#fff;--xg-muted:#e5f2ff;--xg-accent:#c1efff;--xg-progress:#5cdeff;
+  --xg-ink:#fff;--xg-muted:#e5f2ff;--xg-accent:var(--xg-brand-accent-dark,#c1efff);--xg-progress:var(--xg-brand-progress-dark,#5cdeff);
   --xg-highlight:rgb(248 253 255 / .14);--xg-border:rgb(224 242 255 / .22);
   --xg-paper:#14263f;
 }
@@ -90,8 +93,8 @@
   box-sizing:border-box;position:relative;min-width:0;isolation:isolate;
 }
 :where([data-xg-pane],[data-xg-float]) {
-  border-radius:var(--xg-radius,26px);border:0;
-  color:var(--xg-ink,#07121e);background:var(--xg-paper,#eaf3ff);
+  border-radius:var(--xg-radius,28px);border:0;
+  color:var(--xg-ink,#07121e);background:var(--xg-paper,#edf4fd);
   box-shadow:var(--xg-lift);background-clip:padding-box;
 }
 :where([data-xg-pane=pill],[data-xg-float=pill],[data-xg-tabs]) {border-radius:999px}
@@ -167,7 +170,8 @@
   content:"";position:absolute;left:50%;translate:-50% 0;
   background:#8291a5;height:22px;width:49px;border-radius:99px;
 }
-[data-xg-switch][aria-checked=true]::before {background:#1686da}
+[data-xg-switch][aria-checked=true]::before {background:var(--xg-brand-progress,#1686da)}
+[data-xg-tone=light] [data-xg-switch][aria-checked=true]::before {background:var(--xg-brand-progress-dark,var(--xg-brand-progress,#1686da))}
 .xg-knob {position:absolute;left:0;width:37px;height:30px}
 [data-xg-switch][aria-checked=true]>.xg-knob {transform:translateX(25px)}
 .xg-painted .xg-line {visibility:hidden}
@@ -206,4 +210,5 @@
 @media(forced-colors:active) {
   [data-xg-root] :is([data-xg-pane],[data-xg-float]){border:1px solid CanvasText}
   [data-xg-switch]::before,.xg-knob{outline:1px solid ButtonText}
+}
 }
