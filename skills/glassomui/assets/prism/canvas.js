@@ -66,45 +66,42 @@ function glassCPU(canvas){
         map[entry+2]=d;
         if(d>=Math.max(R*1.38,Math.min(r,46))||n>r+2)continue;
         nx/=Math.max(.001,n);ny/=Math.max(.001,n);
+        const meniscus=(f,bev,lip,pExp,capRatio)=>{
+          if(f<=0)return 0;
+          const s=Math.pow(f,pExp)*.90,c=Math.sqrt(Math.max(0,1-s*s));
+          const st=s/1.50,ct=Math.sqrt(Math.max(0,1-st*st));
+          const raw=1.947368*bev*lip*(.48+.52*c)*(s*ct-c*st)/Math.max(.001,c*ct+s*st);
+          const cap=Math.max(.5,capRatio*bev);
+          return raw*cap/Math.sqrt(raw*raw+cap*cap);
+        };
+        const dome=(1-fade(95,125,small*.5))*.04*Math.max(0,1-(x*x+y*y));
         let dx=0,dy=0;
         if(slab<1){
-          const f=clamp(1-d/Math.min(.86*r,35)),p=clamp(1-d/Math.min(.998*r,46));
-          const roll=r*p*p*(2.33-1.33*p),end=nx*nx;
-          const tilt=nx*vx+ny*vy,skew=nx*vy-ny*vx,diag=2*nx*ny;
-          const lens=r*f*f*(.88+.12*f);
-          dx=-nx*(1.04+.08*tilt)*lens+roll*((1-.83*end)*(.36*x+.245*y+.23*vx)+.078*x);
-          dy=ny*(.685-.13*tilt)*lens+roll*((.22*nx*x+.16*vy)*(.38+.62*end)+.078*y);
+          const bevel=Math.max(.5,Math.min(.98*r,48));
+          const f=clamp(1-d/bevel),off=meniscus(f,bevel,1.75,1.70,.72);
+          dx=nx*off+b*dome;dy=ny*off+a*dome;
           if(circle>0){
-            const q=clamp(1-d/Math.min(.9*r,43)),shoulder=4*q*(1-q),t=q*q*(2.32-1.32*q);
-            const c=Math.sqrt(1-t*t),st=t/1.48,ct=Math.sqrt(1-st*st);
-            const z=.48*skew-.2*diag,sweep=z*(.34+.66*shoulder);
-            const turn=smooth(clamp(1.38*sq(nx*y-ny*x)+diag*diag));
-            const offset=1.48*r*1.315789*(.565+.435*c)*(t*ct-c*st)/Math.max(.001,c*ct+t*st)
-              *(1+shoulder*turn*(.26-.21*tilt))*(-.84)*(1+(.10*diag-.29*tilt)*(.42+.58*shoulder))/Math.sqrt(1+sq(sweep));
-            dx=lerp(dx,(nx-ny*sweep)*offset,circle);dy=lerp(dy,(ny+nx*sweep)*offset,circle);
+            const qb=Math.max(.5,Math.min(.96*r,48));
+            const q=clamp(1-d/qb),size=-meniscus(q,qb,1.65,1.45,.74);
+            const skew=nx*vy-ny*vx,sweep=.05*skew*q,factor=size/Math.sqrt(1+sq(sweep));
+            dx=lerp(dx,(nx-ny*sweep)*factor,circle);dy=lerp(dy,(ny+nx*sweep)*factor,circle);
           }
         }
         if(slab>0){
-          const u=1-ex/Math.min(w*.945,R*(1.087+.1*y*x-.134*Y));
-          const v=1-ey/Math.min(h*.945,R*(1.02+.14*x*y+.19*X-.044*y));
+          const ax=Math.max(.5,Math.min(w*.945,R)),ay=Math.max(.5,Math.min(h*.945,R));
+          const u=1-ex/ax,v=1-ey/ay;
           const rx=.5*(u+Math.sqrt(u*u+.034)),ry=.5*(v+Math.sqrt(v*v+.034));
           const length=Math.max(.0001,Math.sqrt(rx*rx+ry*ry));
-          let mx=Math.sign(b)*fade(0,.175,Math.abs(x))*rx/length,my=Math.sign(a)*fade(0,.175,Math.abs(y))*ry/length;
+          const mx=Math.sign(b)*fade(0,.175,Math.abs(x))*rx/length;
+          const my=Math.sign(a)*fade(0,.175,Math.abs(y))*ry/length;
           const curve=2*Math.abs(mx*my);
           const dist=lerp(lerp(Math.min(ex,ey),d,smooth(curve)),Math.max(0,(1-length)*R),.48*(1-fade(.55,1.06,length)));
-          const p=clamp(1-dist/Math.min(62,R*(.884+.18*x*y+.18*X)));
-          const f=clamp(1-dist/Math.min(48,R*(.714+.14*x*y-.115*Y)));
-          const fall=p*p*(2.33-1.33*p),lens=R*f*f*(.88+.12*f);
-          mx*=1-.16*y*y;
-          const end=mx*mx,tilt=mx*vx+my*vy;
-          const moveX=-mx*(1.04+.08*tilt)*lens+R*fall*((1-.83*end)*(.36*x+.245*y+.23*vx+.115*X+.059*y*(1-2*x*x))+
-            .078*x+.36*Y*end+.084*curve*my+(1-fall)*(.205*Y*(.5-.64*x)+.108*vx));
-          const moveY=my*(.685-.13*tilt)*lens+R*fall*((.22*mx*x+.16*vy)*(.38+.62*end)+.078*y+.16*y*end-
-            .07*curve*mx+(1-fall)*.158*X*(.82+.3*y));
-          dx=lerp(dx,moveX,slab);dy=lerp(dy,moveY,slab);
+          const bevel=Math.max(.5,Math.min(62,R*.884));
+          const f=clamp(1-dist/bevel),off=meniscus(f,bevel,1.75,1.75,.72);
+          dx=lerp(dx,mx*off+b*dome,slab);dy=lerp(dy,my*off+a*dome,slab);
         }
         map[entry]=dx*s.depth;map[entry+1]=dy*s.depth;
-        map[entry+3]=s.split*power*(1-fade(.35,20,d));
+        map[entry+3]=s.split*1.12*power*(1-fade(.35,22,d));
       }
     }
     const day=make(nw,nh),night=make(nw,nh);

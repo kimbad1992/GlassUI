@@ -83,7 +83,7 @@ function mount(root, config={}) {
 
   // 손잡이와 도크는 실제로 밑을 지나가는 그림을 분산한다. 좌표 지도 B는
   // 가장자리에서의 혼합률만 담고 화면의 색이나 반사 이미지를 보관하지 않는다.
-  let spectralPower = dispersion ? .75 : 0;
+  let spectralPower = dispersion ? .375 : 0;
   let level,haze = '4px';
   function maskMatrix(power) {
     return '0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 ' + power + ' 0 0';
@@ -91,7 +91,7 @@ function mount(root, config={}) {
   function opacity(el, percent, contrast = false) {
     if (!Number.isFinite(percent)) throw new TypeError('Use a percentage from 0 to 100');
     const a = clamp(percent, 0, 100) / 100;
-    const next = dispersion && !contrast ? 1 - a * a : 0;
+    const next = dispersion && !contrast ? .5 * (1 - a * a) : 0;
     if (next !== spectralPower) {
       spectralPower = next;
       const values=maskMatrix(next);
@@ -130,28 +130,15 @@ function mount(root, config={}) {
     if (len > r - bevel && len > 0) {
       const nx = ex / len, ny = ey / len;
       const f=Math.min(1,1-(r-len)/bevel);
-      const s=f*f*(1.50-.50*f),c=Math.sqrt(Math.max(0,1-s*s));
-      const st=s/1.48,ct=Math.sqrt(1-st*st);
-      let offset=depth*(.565+.435*c)*(s*ct-c*st)/(c*ct+s*st);
+      const s=Math.pow(f,1.75)*.88,c=Math.sqrt(Math.max(0,1-s*s));
+      const st=s/1.50,ct=Math.sqrt(Math.max(0,1-st*st));
+      const raw=1.947368*bevel*(.48+.52*c)*(s*ct-c*st)/Math.max(.001,c*ct+s*st);
+      const capPx=Math.max(.5,.58*bevel);
+      const offset=raw*capPx/Math.sqrt(raw*raw+capPx*capPx);
       const d=Math.max(0,r-len),line=Math.exp(-d/.52),inner=Math.exp(-Math.abs(d-1.04)/2.08);
       const ax=2*u/width, ay=2*v/height, along=-ny*ax+nx*ay;
-      let sweep = along * (.82 - .28 * along * along) + (.20 + .28 * f) * nx * ny
-          + (ny * ny - nx * nx) * (.22 - .40 * f);
-      // 바깥 윤곽과 평면 사이의 둥근 어깨. 창의 중심을 바라보는 면과
-      // 바깥쪽의 경로가 조금 다르다. 시간과 무작위 값은 사용하지 않는다.
-      const shoulder=4*f*(1-f), cross=2*nx*ny;
-      const tilt=nx*view.x+ny*view.y, skew=nx*view.y-ny*view.x;
-      const turn=smooth(Math.min(1,1.38*along*along+cross*cross));
-      const {stretch,plate}=view;
-      const end=Math.max(0,stretch*(nx*nx-ny*ny));
-      const fold=turn*(.45+.55*shoulder);
-      offset*=1+shoulder*(.26*turn+.14*end-.21*turn*tilt-plate*(.52-.28*tilt));
-      sweep+=fold*(.54*skew-.62*along+.36*cross*stretch)+.21*end*shoulder
-        +plate*shoulder*(.54*skew+.34*along-.46*tilt);
-
-      const ray = offset / Math.sqrt(1 + sweep * sweep);
-      sx -= (nx - ny * sweep) * ray;
-      sy -= (ny + nx * sweep) * ray;
+      sx -= nx * offset;
+      sy -= ny * offset;
       // Specular light is a separate transparent ring, above the user's tint.
       const f2 = f * f;
       const h = Math.min(1, Math.abs(nx*view.lx+ny*view.ly+along*.28));
@@ -865,10 +852,9 @@ const renderer=(()=>{
 // inset is guaranteed to be flat in both the old and new scroll positions.
 function prismBand(width,height,r) {
   const short=Math.min(width,height)*.5;
-  // At d >= min(1.38 R, 76) the eased two-axis distance exceeds
-  // min(1.134 R, 62), even at the widest corner. Both slab profiles vanish.
+  if(short<125)return short;
   const reach=r<.84*short?Math.min(76,1.38*Math.min(72,.67*short+.21*r)):0;
-  return Math.max(Math.min(.998*r,46),reach,Math.min(9.65,short));
+  return Math.max(Math.min(.98*r,48),reach,Math.min(28,short));
 }
 function flatInset(width,height,r) {
   const band=prismBand(width,height,r);
@@ -887,52 +873,60 @@ function paneField(w,h,r,view) {
     disk:ramp(.81,1,r/small)*(1-ramp(.02,.84,Math.abs(w-h)/(2*small))),
     depth:Math.max(.5,Math.min(34,.94*r)*(1-slab)+R*.706*slab)};
 }
+function meniscusOffset(f,bevel,lip,pExp,capRatio) {
+  if(f<=0)return 0;
+  const s=Math.pow(f,pExp)*.90;
+  const c=Math.sqrt(Math.max(0,1-s*s));
+  const st=s/1.50,ct=Math.sqrt(Math.max(0,1-st*st));
+  const bend=(s*ct-c*st)/Math.max(.001,c*ct+s*st);
+  const raw=1.947368*bevel*lip*(.48+.52*c)*bend;
+  const cap=Math.max(.5,capRatio*bevel);
+  return raw*cap/Math.sqrt(raw*raw+cap*cap);
+}
 // Same three surfaces as prismRay in the fragment shader. No per-pixel
 // allocation, no dependence on the number of frames or the order of panes.
 function tracePane(out,field,b,a,nx,ny,d) {
   const {w,h,r,slab,disk,R,view}=field,vx=view.x,vy=view.y;
   const x=Math.max(-1,Math.min(1,b/w)),y=Math.max(-1,Math.min(1,a/h));
+  const halfShort=Math.min(w,h);
+  const dome=(1-ramp(95,125,halfShort))*.04*Math.max(0,1-(x*x+y*y));
   let dx=0,dy=0,slope=0,bend=0;
   if(slab<1){
-    const f=Math.max(0,1-d/Math.max(.5,Math.min(.86*r,35)));
-    const p=Math.max(0,1-d/Math.max(.5,Math.min(.998*r,46)));
-    const roll=r*p*p*(2.33-1.33*p),end=nx*nx;
-    const tilt=nx*vx+ny*vy,skew=nx*vy-ny*vx,diag=2*nx*ny;
-    const lens=r*f*f*(.88+.12*f),z=nx*y-ny*x;
-    dx=-nx*(1.04+.08*tilt)*lens+roll*((1-.83*end)*(.36*x+.245*y+.23*vx)+.078*x);
-    dy=ny*(.685-.13*tilt)*lens+roll*((.22*nx*x+.16*vy)*(.38+.62*end)+.078*y);
+    const bevel=Math.max(.5,Math.min(.98*r,48));
+    const f=Math.max(0,Math.min(1,1-d/bevel));
+    const off=meniscusOffset(f,bevel,1.75,1.70,.72);
+    const z=nx*y-ny*x,diag=2*nx*ny;
+    dx=nx*off+b*dome;dy=ny*off+a*dome;
     slope=f;bend=ramp(0,1,1.38*z*z+diag*diag);
     if(disk>0){
-      const q=Math.max(0,1-d/Math.max(.5,Math.min(.9*r,43))),shoulder=4*q*(1-q),t=q*q*(2.32-1.32*q);
-      const c=Math.sqrt(Math.max(0,1-t*t)),st=t/1.48,ct=Math.sqrt(1-st*st);
-      const sweep=(.48*skew-.2*diag)*(.34+.66*shoulder);
-      const offset=1.48*r*1.315789*(.565+.435*c)*(t*ct-c*st)/Math.max(.001,c*ct+t*st)
-        *(1+shoulder*bend*(.26-.21*tilt))*(-.84)*(1+(.10*diag-.29*tilt)*(.42+.58*shoulder))/Math.sqrt(1+sweep*sweep);
-      dx+=((nx-ny*sweep)*offset-dx)*disk;dy+=((ny+nx*sweep)*offset-dy)*disk;
+      const qb=Math.max(.5,Math.min(.96*r,48));
+      const q=Math.max(0,Math.min(1,1-d/qb));
+      const size=-meniscusOffset(q,qb,1.65,1.45,.74);
+      const skew=nx*vy-ny*vx;
+      const sweep=.05*skew*q;
+      const factor=size/Math.sqrt(1+sweep*sweep);
+      dx+=((nx-ny*sweep)*factor-dx)*disk;
+      dy+=((ny+nx*sweep)*factor-dy)*disk;
       slope+=(q-slope)*disk;bend+=(1-bend)*disk;
     }
   }
   if(slab>0){
-    const ex=Math.max(0,w-Math.abs(b)),ey=Math.max(0,h-Math.abs(a)),X=x*(1-x*x),Y=y*(1-y*y);
-    const u=1-ex/Math.min(w*.945,R*(1.087+.1*y*x-.134*Y));
-    const v=1-ey/Math.min(h*.945,R*(1.02+.14*x*y+.19*X-.044*y));
+    const ex=Math.max(0,w-Math.abs(b)),ey=Math.max(0,h-Math.abs(a));
+    const ax=Math.max(.5,Math.min(w*.945,R)),ay=Math.max(.5,Math.min(h*.945,R));
+    const u=1-ex/ax,v=1-ey/ay;
     const rx=.5*(u+Math.sqrt(u*u+.034)),ry=.5*(v+Math.sqrt(v*v+.034));
     const length=Math.max(.0001,Math.sqrt(rx*rx+ry*ry));
-    let mx=Math.sign(b)*ramp(0,.175,Math.abs(x))*rx/length,my=Math.sign(a)*ramp(0,.175,Math.abs(y))*ry/length;
+    const mx=Math.sign(b)*ramp(0,.175,Math.abs(x))*rx/length;
+    const my=Math.sign(a)*ramp(0,.175,Math.abs(y))*ry/length;
     const curve=2*Math.abs(mx*my),near=Math.min(ex,ey);
     const face=near+(d-near)*ramp(0,1,curve);
     const dist=face+(Math.max(0,(1-length)*R)-face)*.48*(1-ramp(.55,1.06,length));
-    const p=Math.max(0,1-dist/Math.min(62,R*(.884+.18*x*y+.18*X)));
-    const f=Math.max(0,1-dist/Math.min(48,R*(.714+.14*x*y-.115*Y)));
-    const fall=p*p*(2.33-1.33*p),lens=R*f*f*(.88+.12*f);
-    mx*=1-.16*y*y;
-    const end=mx*mx,tilt=mx*vx+my*vy;
-    const moveX=-mx*(1.04+.08*tilt)*lens+R*fall*((1-.83*end)*(.36*x+.245*y+.23*vx+.115*X+.059*y*(1-2*x*x))+
-      .078*x+.36*Y*end+.084*curve*my+(1-fall)*(.205*Y*(.5-.64*x)+.108*vx));
-    const moveY=my*(.685-.13*tilt)*lens+R*fall*((.22*mx*x+.16*vy)*(.38+.62*end)+.078*y+.16*y*end-
-      .07*curve*mx+(1-fall)*.158*X*(.82+.3*y));
+    const bevel=Math.max(.5,Math.min(62,R*.884));
+    const f=Math.max(0,Math.min(1,1-dist/bevel));
+    const off=meniscusOffset(f,bevel,1.75,1.75,.72);
+    const moveX=mx*off+b*dome,moveY=my*off+a*dome;
     dx+=(moveX-dx)*slab;dy+=(moveY-dy)*slab;
-    slope+=(p-slope)*slab;bend+=(Math.min(1,curve+.58*end+.166*Math.abs(x))-bend)*slab;
+    slope+=(f-slope)*slab;bend+=(Math.min(1,curve+.58*mx*mx+.166*Math.abs(x))-bend)*slab;
   }
   out.x=dx;out.y=dy;out.slope=slope;out.turn=bend;
 }
@@ -977,35 +971,79 @@ const RasterLens=(()=>{
    const tl=(1-fx)*(1-fy)/255,tr=fx*(1-fy)/255,bl=(1-fx)*fy/255,br=fx*fy/255;
    for(let i=0;i<3;i++)out[i]=src[a+i]*tl+src[b+i]*tr+src[d+i]*bl+src[e+i]*br;
  }
- function transmit(rgb,opt,radius,d,ratio,power,x,y,u,v){
+  function transmit(rgb,opt,radius,d,ratio,power,x,y,u,v,rimW,view){
    const len=Math.sqrt(opt.x*opt.x+opt.y*opt.y),denom=Math.max(.0001,len);
    const ax=opt.x/denom,ay=opt.y/denom,along=v*ax-u*ay;
-   const span=Math.min(3.55,len*.111+.28*opt.slope)*ratio;
+   const dispW=rimW*1.35;
+   const span=Math.min(5.2,len*(.14+.004*rimW)+.38*opt.slope)*ratio;
    const dx=(ax-.36*along*ay)*span,dy=(ay+.36*along*ax)*span;
    const sx=x-opt.x*ratio,sy=y-opt.y*ratio;
    sample(sharp,mid,sx,sy);
-   spectrum(glow,sharp,sx,sy,dx*.91,dy*.91,1.073/.91);
-   const gain=power*(1-ramp(.35,18.6,d))*(1.03+.14*opt.turn);
-   rgb[0]+=glow[0]*gain;rgb[2]+=glow[2]*gain;
-   if(d>=9.65)return 0;
-   const path=Math.min(radius*.91,36)*(.26+opt.slope*opt.slope*(.49+.37*opt.turn))*ratio;
+   const path=Math.min(radius*.92,40)*(.30+opt.slope*opt.slope*(.52+.38*opt.turn))*ratio;
    const ex=x+(ax-ay*along*.18)*path,ey=y+(ay+ax*along*.18)*path;
-   const scale=.56+.69*opt.slope,shift=1.63*opt.slope*ratio;
    const base=luma(mid);
-   for(let c=0;c<3;c++)glow[c]+=mid[c];
-   sample(environment,mid,ex,ey);
+   sample(environment,mirror,ex,ey);
+   const focus=ramp(.016,.32,Math.abs(luma(mirror)-base));
+   const reach=dispW+6*focus;
+   spectrum(glow,sharp,sx,sy,dx*.91,dy*.91,1.073/.91);
+   const gain=power*.5*(1-ramp(.35,reach,d))*(.88+.22*opt.turn)*(1+.15*(rimW/18));
+   rgb[0]+=glow[0]*gain;rgb[2]+=glow[2]*gain;
+   if(d>=reach)return 0;
+   const scale=.62+.72*opt.slope,shift=1.85*opt.slope*ratio;
+   const baseMid=[mid[0],mid[1],mid[2]];
+   for(let c=0;c<3;c++){const e=mirror[c];glow[c]+=mid[c];mid[c]=e;}
    spectrum(mirror,environment,ex,ey,ay*shift-dx*scale,-ax*shift-dy*scale,1);
-   const focus=ramp(.024,.38,Math.abs(luma(mid)-base));
-   const coat=peak((d-1.39)/8.25)*(.146+.32*opt.turn)*focus*power;
-   const at=4*(Math.min(H-1,Math.max(0,y))*W+Math.min(W-1,Math.max(0,x)));
-   const flare=power*peak((d-2.05)/7.4)*.25*focus*(.74+.38*opt.turn);
+   // Polar-arc fiber-optic rim-wrap: ensure inward curve hugs circle, pill ends and rect corners.
+   const wrapCurve=ramp(.04,.85,opt.turn);
+   const lipFade=1-ramp(14,28,d);
+   const wrapEnv=Math.exp(-d/Math.max(4.6,rimW*.84))*lipFade;
+   const diagLit=Math.min(1,Math.abs(ax*view.lx+ay*view.ly))**1.8;
+   const rC=Math.max(18,radius)*ratio;
+   const maxArc=Math.min(84*ratio,(.40+.82*wrapCurve)*rC);
+   const outSign=(ax*(u)+ay*(v))<0?-1:1;
+   const oX=ax*outSign,oY=ay*outSign;
+   const tx=-oY,ty=oX;
+   const th1=maxArc*.34/rC,th2=maxArc*.68/rC,th3=maxArc/rC;
+   const s1=Math.sin(th1)*rC,c1=(1-Math.cos(th1))*wrapCurve*rC;
+   const s2=Math.sin(th2)*rC,c2=(1-Math.cos(th2))*wrapCurve*rC;
+   const s3=Math.sin(th3)*rC,c3=(1-Math.cos(th3))*wrapCurve*rC;
+   const p1=[0,0,0],p2=[0,0,0],p3=[0,0,0],p4=[0,0,0],p5=[0,0,0],p6=[0,0,0];
+   sample(environment,p1,x+tx*s1-oX*c1,y+ty*s1-oY*c1);
+   sample(environment,p2,x-tx*s1-oX*c1,y-ty*s1-oY*c1);
+   sample(environment,p3,x+tx*s2-oX*c2,y+ty*s2-oY*c2);
+   sample(environment,p4,x-tx*s2-oX*c2,y-ty*s2-oY*c2);
+   sample(environment,p5,x+tx*s3-oX*c3,y+ty*s3-oY*c3);
+   sample(environment,p6,x-tx*s3-oX*c3,y-ty*s3-oY*c3);
+   const wL=[0,0,0],wR=[0,0,0],wrapCol=[0,0,0],wrapSat=[0,0,0];
    for(let c=0;c<3;c++){
-     const env=mid[c]+.81*power*mirror[c];
-     rgb[c]+=coat*(env-rgb[c]);
-     halo[c]=flare*Math.max(0,.48*env+.71*glow[c]-.41*sharp[at+c]/255);
+     wL[c]=.45*p1[c]+.35*p3[c]+.20*p5[c];
+     wR[c]=.45*p2[c]+.35*p4[c]+.20*p6[c];
    }
-   return power*focus*(.18+.22*opt.turn);
- }
+   const cL=Math.max(wL[0],wL[1],wL[2])-Math.min(wL[0],wL[1],wL[2])+luma(wL)*.35;
+   const cR=Math.max(wR[0],wR[1],wR[2])-Math.min(wR[0],wR[1],wR[2])+luma(wR)*.35;
+   const sideW=(cL+.08)/(cL+cR+.16);
+   for(let c=0;c<3;c++)wrapCol[c]=wR[c]+(wL[c]-wR[c])*sideW;
+   const wLum=luma(wrapCol);
+   let wDiff=0;
+   for(let c=0;c<3;c++){
+     wrapSat[c]=Math.max(0,Math.min(1,wLum+(wrapCol[c]-wLum)*1.38));
+     wDiff=Math.max(wDiff,Math.abs(wrapSat[c]-baseMid[c]));
+   }
+   const wrapFocus=ramp(.015,.22,wDiff);
+   const rimLift=(.18+.26*diagLit)*wrapEnv*wrapFocus;
+   const wrapAmt=power*wrapEnv*(.46+.40*wrapCurve)*wrapFocus;
+   const coat=peak((d-2.2)/Math.max(6,reach*.82))*(.20+.34*opt.turn)*focus*power;
+   const at=4*(Math.min(H-1,Math.max(0,y))*W+Math.min(W-1,Math.max(0,x)));
+   const flare=power*peak((d-2.8)/Math.max(5.5,reach*.72))*.32*focus*(.78+.42*opt.turn);
+   for(let c=0;c<3;c++){
+     const env=mid[c]+.48*power*mirror[c];
+     const wrapped=Math.max(0,Math.min(1,wrapSat[c]+rimLift*(.45+.55*wrapSat[c])));
+     rgb[c]+=coat*(env-rgb[c]);
+     rgb[c]+=wrapAmt*(wrapped-rgb[c]);
+     halo[c]=flare*Math.max(0,.54*env+.74*glow[c]-.38*sharp[at+c]/255);
+   }
+   return power*focus*(.26+.30*opt.turn);
+  }
  // A floating layer has its own destination. Its rays still read the complete
  // scene, including the pixels outside the layer, just like the GPU path.
  function panel({layer,x,y,width,height,rad,open,rail},key,tint,ratio,veil,power){
@@ -1086,18 +1124,26 @@ const RasterLens=(()=>{
          const intensity=.65*ramp(.16,.88,opt.slope);
          for(let c=0;c<3;c++)rgb[c]+=intensity*(soft[c]-rgb[c]);
        }
-       const finish=power&&d<18.6?transmit(rgb,opt,radius,d,ratio,power,x,y,u,v):0;
+       const rLen=Math.hypot(opt.x,opt.y),dirX=rLen>.001?opt.x/rLen:nx,dirY=rLen>.001?opt.y/rLen:ny;
+       const diagLit=Math.min(1,Math.abs(dirX*view.lx+dirY*view.ly))**1.8;
+       const rimShape=.55+.45*opt.turn;
+       const rimW=5.5+14*Math.min(1,rimShape*(.35+.65*diagLit));
+       const reach=rimW*1.35+6;
+       const finish=power&&d<reach?transmit(rgb,opt,radius,d,ratio,power,x,y,u,v,rimW,view):0;
        let cut=0,shine=0;
-       if(d<4){
+       if(d<28){
          const spec=Math.min(1,Math.abs(nx*view.lx+ny*view.ly+(v*nx-u*ny)*.28))**7;
-         const contact=(d-1.14)/Math.max(.62/ratio,.76),line=(d-.46)/Math.max(.62/ratio,.46);
-         const beam=Math.min(1,.095+.154*Math.max(0,-ny)+.45*spec+finish);
-         cut=(.05+.087*Math.max(0,ny))*Math.exp(-contact*contact);
-         shine=.92*Math.exp(-line*line)*beam;
+         const lipFade=1-ramp(14,28,d);
+         const lipBand=Math.exp(-d/Math.max(2.5,rimW*.48))*lipFade,lipSoft=Math.exp(-d/Math.max(4.5,rimW))*lipFade;
+         const contact=(d-1.25)/Math.max(.62/ratio,.92),line=(d-.58)/Math.max(.62/ratio,.68);
+         const beam=Math.min(1,.14+.22*Math.max(0,-ny)+.56*spec+finish);
+         const thick=(d-2.6)/(1.6+.12*rimW);
+         cut=(.065+.10*Math.max(0,ny))*Math.exp(-contact*contact)+.075*Math.exp(-thick*thick);
+         shine=Math.min(1,.92*Math.exp(-line*line)*beam+(.08+.28*diagLit)*lipBand+(.02+.08*diagLit)*lipSoft);
        }
        const coverage=ramp(-.86,.86,edge);
        for(let c=0;c<3;c++){
-         const light=power&&d<9.65?halo[c]:0;
+         const light=power&&d<reach?halo[c]:0;
          const coat=255*rgb[c]*(1-alpha)+milk[c]*alpha;
          const channel=((shade?coat+(255*dst.tint[c]-coat)*shade:coat)+255*light)*(1-cut);
          output[dest+c]+=coverage*(channel*(1-shine)+255*shine-output[dest+c]);
@@ -1224,39 +1270,40 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
    float t=max(0.,1.-x*x);
    return t*t;
  }
- // GlassomUI Prism. The silhouette clips the glass, not the optical field.
- // xy = displacement in logical pixels, z = slope, w = shoulder curvature.
+ float meniscusOffset(float f, float bevel, float lip, float pExp, float capRatio) {
+   if (f <= 0.) return 0.;
+   float s = pow(f, pExp) * .90;
+   float c = sqrt(max(0., 1. - s * s));
+   float st = s / 1.50, ct = sqrt(max(0., 1. - st * st));
+   float bend = (s * ct - c * st) / max(.001, c * ct + s * st);
+   float raw = 1.947368 * bevel * lip * (.48 + .52 * c) * bend;
+   float cap = max(.5, capRatio * bevel);
+   return raw * cap * inversesqrt(raw * raw + cap * cap);
+ }
+ // GlassomUI Prism hybrid. Smooth 3-shape rim/slab transition with monotonic
+ // soft-capped Snell meniscus (no S-twist, inverse-S or fold-over loop).
  vec4 prismRay(vec2 a, vec2 h, vec2 n, float d, float r, vec2 eye) {
      float halfShort=min(h.x,h.y);
      float ratio=r/halfShort;
      float slab=1.-smoothstep(.39,.84,ratio);
      vec2 v=clamp(a/h,vec2(-1.),vec2(1.));
      float x=v.x,y=v.y;
+     float dome=(1.-smoothstep(95.,125.,halfShort))*.04*max(0.,1.-dot(v,v));
      vec4 path=vec4(0.);
      if(slab<1.){
          float disk=smoothstep(.81,1.,ratio)*(1.-smoothstep(.02,.84,abs(h.x-h.y)/halfShort));
-         float f=max(0.,1.-d/max(.5,min(.86*r,35.)));
-         float p=max(0.,1.-d/max(.5,min(.998*r,46.)));
-         float fall=r*p*p*(2.33-1.33*p);
-         float lens=r*f*f*(.88+.12*f);
-         float tilt=dot(n,eye),endRoll=n.x*n.x;
-         float skew=.36*x+.245*y+.23*eye.x;
-         vec2 barrel=vec2(-n.x*(1.04+.08*tilt),n.y*(.685-.13*tilt))*lens;
-         barrel.x+=fall*(1.-.83*endRoll)*skew;
-         barrel.y+=fall*(.22*n.x*x+.16*eye.y)*(.38+.62*endRoll);
-         barrel+=fall*.078*v;
+         float bevel=max(.5,min(.98*r,48.));
+         float f=clamp(1.-d/bevel,0.,1.);
+         float off=meniscusOffset(f,bevel,1.75,1.70,.72);
          vec2 tangent=vec2(-n.y,n.x);
          float z=dot(v,tangent),diagonal=2.*n.x*n.y;
          float turn=smoothstep(0.,1.,1.38*z*z+diagonal*diagonal);
-         path=vec4(barrel,f,turn);
+         path=vec4(n*off+a*dome,f,turn);
          if(disk>0.){
-             float q=max(0.,1.-d/max(.5,min(.90*r,43.)));
-             float t=q*q*(2.32-1.32*q),shoulder=4.*q*(1.-q);
-             float c=sqrt(max(0.,1.-t*t)),st=t/1.48,ct=sqrt(1.-st*st);
-             float size=1.48*r*1.315789*(.565+.435*c)*(t*ct-c*st)/max(.001,c*ct+t*st);
-             size*=1.+shoulder*turn*(.26-.21*tilt);
-             size*=-.84*(1.+(.10*diagonal-.29*tilt)*(.42+.58*shoulder));
-             float sweep=(.48*dot(tangent,eye)-.20*diagonal)*(.34+.66*shoulder);
+             float qb=max(.5,min(.96*r,48.));
+             float q=clamp(1.-d/qb,0.,1.);
+             float size=-meniscusOffset(q,qb,1.65,1.45,.74);
+             float sweep=.05*dot(tangent,eye)*q;
              vec2 sphere=(n+tangent*sweep)*(size*inversesqrt(1.+sweep*sweep));
              path=mix(path,vec4(sphere,q,1.),disk);
          }
@@ -1264,29 +1311,18 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
      if(slab>0.){
          vec2 e=max(vec2(0.),h-abs(a));
          float R=min(72.,.67*halfShort+.21*r);
-         float X=x*(1.-x*x),Y=y*(1.-y*y);
-         vec2 axis=R*vec2(1.087+.10*x*y-.134*Y,1.02+.14*x*y+.19*X-.044*y);
-         vec2 u=1.-e/min(h*.945,axis);
+         vec2 axis=max(vec2(.5),min(h*.945,vec2(R)));
+         vec2 u=1.-e/axis;
          vec2 rim=.5*(u+sqrt(u*u+.034));
          float len=length(rim);
          vec2 m=sign(a)*smoothstep(vec2(0.),vec2(.175),abs(v))*rim/max(.0001,len);
          float turn=2.*abs(m.x*m.y);
          float face=mix(min(e.x,e.y),d,smoothstep(0.,1.,turn));
          float dist=mix(face,max(0.,(1.-len)*R),.48*(1.-smoothstep(.55,1.06,len)));
-         float p=max(0.,1.-dist/min(62.,R*(.884+.18*x*y+.18*X)));
-         float f=max(0.,1.-dist/min(48.,R*(.714+.14*x*y-.115*Y)));
-         float fall=p*p*(2.33-1.33*p);
-         float lens=R*f*f*(.88+.12*f);
-         m.x*=1.-.16*y*y;
-         float tilt=dot(m,eye),endRoll=m.x*m.x;
-         float skew=.36*x+.245*y+.23*eye.x;
-         vec2 bend=vec2(-m.x*(1.04+.08*tilt),m.y*(.685-.13*tilt))*lens;
-         bend.x+=R*fall*(1.-.83*endRoll)*(skew+.115*X+.059*y*(1.-2.*x*x));
-         bend.y+=R*fall*(.22*m.x*x+.16*eye.y)*(.38+.62*endRoll);
-         bend+=R*fall*.078*v;
-         bend+=R*fall*vec2(.36*Y*endRoll+.084*turn*m.y,.16*y*endRoll-.07*turn*m.x);
-         bend+=R*fall*(1.-fall)*vec2(.205*Y*(.5-.64*x)+.108*eye.x,.158*X*(.82+.30*y));
-         path=mix(path,vec4(bend,p,min(1.,turn+.58*endRoll+.166*abs(x))),slab);
+         float bevel=max(.5,min(62.,R*.884));
+         float f=clamp(1.-dist/bevel,0.,1.);
+         float off=meniscusOffset(f,bevel,1.75,1.75,.72);
+         path=mix(path,vec4(m*off+a*dome,f,min(1.,turn+.58*m.x*m.x+.166*abs(x))),slab);
      }
      return path;
  }
@@ -1359,44 +1395,84 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
      scene=mix(scene,textureLod(environment,uv,0.).rgb,.65*smoothstep(.16,.88,slope));
    float finish=0.;
    vec3 light=vec3(0.);
-   if(power>0. && d<18.6){
-     float distancePx=length(ray);
-     vec2 axis=ray/max(.0001,distancePx);
+   float rLen=length(ray);
+   vec2 rn=rLen>.001?ray/rLen:n;
+   float diagLit=pow(min(1.,abs(dot(rn,lightDir))),1.8);
+   float rimShape=.55+.45*turn;
+   float rimW=mix(5.5,19.5,clamp(rimShape*(.35+.65*diagLit),0.,1.));
+   float baseReach=rimW*1.35+6.;
+   if(power>0. && d<baseReach){
+     vec2 axis=rn;
      vec2 tangent=vec2(-axis.y,axis.x);
      float along=dot(a/halfSize,tangent);
-     float span=min(3.55,distancePx*.111+.28*slope);
-     vec2 offset=(axis+.36*along*tangent)*span/size;
+     float path=min(radius*.92,40.)*(.30+slope*slope*(.52+.38*turn));
+     vec2 outside=(px+(axis+tangent*along*.18)*path)/size;
      float level=max(lod,log2(max(1.,texels.x/size.x*(.79+.49*slope))));
      vec3 mid=textureLod(photo,uv,level).rgb;
+     vec3 env=textureLod(environment,outside,0.).rgb;
+     float delta=abs(dot(env-mid,LUMA));
+     float focus=smoothstep(.016,.32,delta);
+     float reach=rimW*1.35+6.*focus;
+     float span=min(5.2,rLen*(.14+.004*rimW)+.38*slope);
+     vec2 offset=(axis+.36*along*tangent)*span/size;
      vec3 disp=spectrum(mid,textureLod(photo,uv+offset*.91,level).rgb,textureLod(photo,uv-offset*1.073,level).rgb);
-     float shoulder=1.-smoothstep(.35,18.6,d);
-     scene+=disp*power*shoulder*(1.03+.14*turn);
-     if(d<9.65){
-       float path=min(radius*.91,36.)*(.26+slope*slope*(.49+.37*turn));
-       vec2 outside=(px+(axis+tangent*along*.18)*path)/size;
-       vec2 second=offset*(.56+.69*slope)+tangent*(1.63*slope)/size;
-       vec3 env=textureLod(environment,outside,0.).rgb;
-       vec3 mirror=env+power*.81*spectrum(env,textureLod(environment,outside-second,0.).rgb,
+     float shoulder=1.-smoothstep(.35,reach,d);
+     scene+=disp*power*.5*shoulder*(.88+.22*turn)*(1.+.15*(rimW/18.));
+     if(d<reach){
+       vec2 second=offset*(.62+.72*slope)+tangent*(1.85*slope)/size;
+       vec3 mirror=env+power*.48*spectrum(env,textureLod(environment,outside-second,0.).rgb,
          textureLod(environment,outside+second,0.).rgb);
-       float delta=abs(dot(env-mid,LUMA));
-       float focus=smoothstep(.024,.38,delta);
-       float coat=peak((d-1.39)/8.25)*(.146+.32*turn)*focus;
+       float coat=peak((d-2.2)/max(6.,reach*.82))*(.20+.34*turn)*focus;
        scene=mix(scene,mirror,coat*power);
-       light=power*max(vec3(0.),.48*mirror+.71*(mid+disp)-.41*textureLod(photo,px/size,0.).rgb)
-         *peak((d-2.05)/7.4)*(.25*focus)*(.74+.38*turn);
-       finish=power*focus*(.18+.22*turn);
+       // Polar-arc fiber-optic rim-wrap: ensure inward normal hugs circle, pill ends and rect corners.
+       float wrapCurve=smoothstep(.04,.85,turn);
+       float lipFadeW=1.-smoothstep(14.,28.,d);
+       float wrapEnv=exp(-d/max(4.6,rimW*.84))*lipFadeW;
+       vec2 outN=dot(axis,a)<0.?-axis:axis;
+       vec2 wTang=vec2(-outN.y,outN.x);
+       float rC=max(18.,radius);
+       float maxArc=min(84.,(.40+.82*wrapCurve)*rC);
+       float th1=maxArc*.34/rC,th2=maxArc*.68/rC,th3=maxArc/rC;
+       vec2 p1=clamp((px+rC*(sin(th1)*wTang-(1.-cos(th1))*wrapCurve*outN))/size,vec2(0.),vec2(1.));
+       vec2 p2=clamp((px-rC*(sin(th1)*wTang+(1.-cos(th1))*wrapCurve*outN))/size,vec2(0.),vec2(1.));
+       vec2 p3=clamp((px+rC*(sin(th2)*wTang-(1.-cos(th2))*wrapCurve*outN))/size,vec2(0.),vec2(1.));
+       vec2 p4=clamp((px-rC*(sin(th2)*wTang+(1.-cos(th2))*wrapCurve*outN))/size,vec2(0.),vec2(1.));
+       vec2 p5=clamp((px+rC*(sin(th3)*wTang-(1.-cos(th3))*wrapCurve*outN))/size,vec2(0.),vec2(1.));
+       vec2 p6=clamp((px-rC*(sin(th3)*wTang+(1.-cos(th3))*wrapCurve*outN))/size,vec2(0.),vec2(1.));
+       vec3 wL=.45*textureLod(environment,p1,0.).rgb+.35*textureLod(environment,p3,0.).rgb+.20*textureLod(environment,p5,0.).rgb;
+       vec3 wR=.45*textureLod(environment,p2,0.).rgb+.35*textureLod(environment,p4,0.).rgb+.20*textureLod(environment,p6,0.).rgb;
+       float cL=max(wL.r,max(wL.g,wL.b))-min(wL.r,min(wL.g,wL.b))+dot(wL,LUMA)*.35;
+       float cR=max(wR.r,max(wR.g,wR.b))-min(wR.r,min(wR.g,wR.b))+dot(wR,LUMA)*.35;
+       vec3 wrapCol=mix(wR,wL,(cL+.08)/(cL+cR+.16));
+       float wLum=dot(wrapCol,LUMA);
+       vec3 wrapSat=clamp(mix(vec3(wLum),wrapCol,1.38),0.,1.);
+       vec3 wrapDiff=abs(wrapSat-mid);
+       float wrapFocus=smoothstep(.015,.22,max(wrapDiff.r,max(wrapDiff.g,wrapDiff.b)));
+       vec3 wrapPrism=spectrum(wrapSat,wL,wR)*(.46*wrapFocus);
+       float rimLift=(1.-veil*.55)*(.18+.26*diagLit)*wrapEnv*wrapFocus;
+       vec3 wrapped=clamp(wrapSat+power*wrapPrism+rimLift*mix(vec3(1.),wrapSat,.55),0.,1.);
+       float wrapAmt=power*wrapEnv*(.46+.40*wrapCurve)*wrapFocus*(1.-veil*.55);
+       scene=mix(scene,wrapped,wrapAmt);
+       light=power*max(vec3(0.),.54*mirror+.74*(mid+disp)-.38*textureLod(photo,px/size,0.).rgb)
+         *peak((d-2.8)/max(5.5,reach*.72))*(.32*focus)*(.78+.42*turn);
+       finish=power*focus*(.26+.30*turn);
      }
    }
    vec3 rgb=mix(scene,vec3(251.,251.,254.)/255.,dock>1.5?0.:veil);
    rgb=mix(rgb,tint.rgb,tint.a)+light;
-   if(d<4.){
+   if(d<28.){
      float along=dot(a/halfSize,vec2(-n.y,n.x));
      float spec=pow(min(1.,abs(dot(n,lightDir)+along*.28)),7.);
-     float contact=(d-1.14)/max(.62*pixel,.76);
-     float line=(d-.46)/max(.62*pixel,.46);
-     float beam=min(1.,.095+.154*max(0.,-n.y)+.45*spec+finish);
-     rgb*=1.-(.05+.087*max(0.,n.y))*exp(-contact*contact);
-     rgb=mix(rgb,vec3(1.),.92*exp(-line*line)*beam);
+     float lipFade=1.-smoothstep(14.,28.,d);
+     float lipBand=exp(-d/max(2.5,rimW*.48))*lipFade;
+     float lipSoft=exp(-d/max(4.5,rimW))*lipFade;
+     float contact=(d-1.25)/max(.62*pixel,.92);
+     float line=(d-.58)/max(.62*pixel,.68);
+     float beam=min(1.,.14+.22*max(0.,-n.y)+.56*spec+finish);
+     float thick=(d-2.6)/(1.6+.12*rimW);
+     rgb*=1.-(.065+.10*max(0.,n.y))*exp(-contact*contact)-.075*exp(-thick*thick);
+     float shine=min(1.,.92*exp(-line*line)*beam+(.08+.28*diagLit)*lipBand+(.02+.08*diagLit)*lipSoft);
+     rgb=mix(rgb,vec3(1.),shine);
    }
    outCol=vec4(rgb,coverage);
  }`;

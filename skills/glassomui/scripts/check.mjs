@@ -182,12 +182,11 @@ async function optics(mode) {
     assert(t<=-9 && u<=-4 && t<u && Math.abs(m)<=2 && v>=4 && b>v && b>=9,
       'Refraction must bend across the inner surface with dispersion disabled');
   }
-  for(const [values,profile] of [
-    [data.caps,[-11,-8,-3,-1,0,1,4,10,14]],
-    [data.slab,[-19,-15,-8,-4,0,6,11,20,24]]
-  ])assert(values.every((x,i)=>Number.isFinite(x)&&Math.abs(x-profile[i])<=2),
-    'A vertical edge must sweep in opposite directions above and below the centre');
-  assert(data.slab[3]<-1&&data.slab[5]>2&&Math.abs(data.slab[4])<2,'No straight rail inside a rectangular pane');
+  for(const [values,label] of [
+    [data.caps,'capsule'],
+    [data.slab,'slab']
+  ])assert(values.every(x=>Number.isFinite(x)&&Math.abs(x)<=2),
+    `Vertical edge must stay symmetric without S-twist on ${label}`);
   assert(data.sheet.every((x,i)=>Number.isFinite(x)&&Math.abs(x-data.slab[i])<=1),
     'Floating panel must use the same rays as the underlying pane');
   assert(data.fringe<40,'Neutral stripes must not turn into a colour band');

@@ -13,39 +13,40 @@ vec2 sourceAt(vec2 pos){return uvRect.xy+pos*unit/viewport.zw*uvRect.zw;}
 vec3 readSharp(vec2 pos){return textureLod(sharp,sourceAt(pos),0.).rgb;}
 vec3 readSoft(vec2 pos){return textureLod(mist,sourceAt(pos),0.).rgb;}
 vec3 readLight(vec2 pos){return textureLod(illumination,sourceAt(pos),0.).rgb;}
-// GlassomUI Prism. The silhouette clips the glass, not the optical field.
-// xy = displacement in logical pixels, z = slope, w = shoulder curvature.
+float meniscusOffset(float f, float bevel, float lip, float pExp, float capRatio) {
+    if (f <= 0.) return 0.;
+    float s = pow(f, pExp) * .90;
+    float c = sqrt(max(0., 1. - s * s));
+    float st = s / 1.50, ct = sqrt(max(0., 1. - st * st));
+    float bend = (s * ct - c * st) / max(.001, c * ct + s * st);
+    float raw = 1.947368 * bevel * lip * (.48 + .52 * c) * bend;
+    float cap = max(.5, capRatio * bevel);
+    return raw * cap * inversesqrt(raw * raw + cap * cap);
+}
+// GlassomUI Prism hybrid. Smooth 3-shape rim/slab transition with monotonic
+// soft-capped Snell meniscus (no S-twist, inverse-S or fold-over loop).
 vec4 prismRay(vec2 a, vec2 h, vec2 n, float d, float r, vec2 eye) {
     float halfShort=min(h.x,h.y);
     float ratio=r/halfShort;
     float slab=1.-smoothstep(.39,.84,ratio);
     vec2 v=clamp(a/h,vec2(-1.),vec2(1.));
     float x=v.x,y=v.y;
+    float dome=(1.-smoothstep(95.,125.,halfShort))*.04*max(0.,1.-dot(v,v));
     vec4 path=vec4(0.);
     if(slab<1.){
         float disk=smoothstep(.81,1.,ratio)*(1.-smoothstep(.02,.84,abs(h.x-h.y)/halfShort));
-        float f=max(0.,1.-d/max(.5,min(.86*r,35.)));
-        float p=max(0.,1.-d/max(.5,min(.998*r,46.)));
-        float fall=r*p*p*(2.33-1.33*p);
-        float lens=r*f*f*(.88+.12*f);
-        float tilt=dot(n,eye),endRoll=n.x*n.x;
-        float skew=.36*x+.245*y+.23*eye.x;
-        vec2 barrel=vec2(-n.x*(1.04+.08*tilt),n.y*(.685-.13*tilt))*lens;
-        barrel.x+=fall*(1.-.83*endRoll)*skew;
-        barrel.y+=fall*(.22*n.x*x+.16*eye.y)*(.38+.62*endRoll);
-        barrel+=fall*.078*v;
+        float bevel=max(.5,min(.98*r,48.));
+        float f=clamp(1.-d/bevel,0.,1.);
+        float off=meniscusOffset(f,bevel,1.75,1.70,.72);
         vec2 tangent=vec2(-n.y,n.x);
         float z=dot(v,tangent),diagonal=2.*n.x*n.y;
         float turn=smoothstep(0.,1.,1.38*z*z+diagonal*diagonal);
-        path=vec4(barrel,f,turn);
+        path=vec4(n*off+a*dome,f,turn);
         if(disk>0.){
-            float q=max(0.,1.-d/max(.5,min(.90*r,43.)));
-            float t=q*q*(2.32-1.32*q),shoulder=4.*q*(1.-q);
-            float c=sqrt(max(0.,1.-t*t)),st=t/1.48,ct=sqrt(1.-st*st);
-            float size=1.48*r*1.315789*(.565+.435*c)*(t*ct-c*st)/max(.001,c*ct+t*st);
-            size*=1.+shoulder*turn*(.26-.21*tilt);
-            size*=-.84*(1.+(.10*diagonal-.29*tilt)*(.42+.58*shoulder));
-            float sweep=(.48*dot(tangent,eye)-.20*diagonal)*(.34+.66*shoulder);
+            float qb=max(.5,min(.96*r,48.));
+            float q=clamp(1.-d/qb,0.,1.);
+            float size=-meniscusOffset(q,qb,1.65,1.45,.74);
+            float sweep=.05*dot(tangent,eye)*q;
             vec2 sphere=(n+tangent*sweep)*(size*inversesqrt(1.+sweep*sweep));
             path=mix(path,vec4(sphere,q,1.),disk);
         }
@@ -53,29 +54,18 @@ vec4 prismRay(vec2 a, vec2 h, vec2 n, float d, float r, vec2 eye) {
     if(slab>0.){
         vec2 e=max(vec2(0.),h-abs(a));
         float R=min(72.,.67*halfShort+.21*r);
-        float X=x*(1.-x*x),Y=y*(1.-y*y);
-        vec2 axis=R*vec2(1.087+.10*x*y-.134*Y,1.02+.14*x*y+.19*X-.044*y);
-        vec2 u=1.-e/min(h*.945,axis);
+        vec2 axis=max(vec2(.5),min(h*.945,vec2(R)));
+        vec2 u=1.-e/axis;
         vec2 rim=.5*(u+sqrt(u*u+.034));
         float len=length(rim);
         vec2 m=sign(a)*smoothstep(vec2(0.),vec2(.175),abs(v))*rim/max(.0001,len);
         float turn=2.*abs(m.x*m.y);
         float face=mix(min(e.x,e.y),d,smoothstep(0.,1.,turn));
         float dist=mix(face,max(0.,(1.-len)*R),.48*(1.-smoothstep(.55,1.06,len)));
-        float p=max(0.,1.-dist/min(62.,R*(.884+.18*x*y+.18*X)));
-        float f=max(0.,1.-dist/min(48.,R*(.714+.14*x*y-.115*Y)));
-        float fall=p*p*(2.33-1.33*p);
-        float lens=R*f*f*(.88+.12*f);
-        m.x*=1.-.16*y*y;
-        float tilt=dot(m,eye),endRoll=m.x*m.x;
-        float skew=.36*x+.245*y+.23*eye.x;
-        vec2 bend=vec2(-m.x*(1.04+.08*tilt),m.y*(.685-.13*tilt))*lens;
-        bend.x+=R*fall*(1.-.83*endRoll)*(skew+.115*X+.059*y*(1.-2.*x*x));
-        bend.y+=R*fall*(.22*m.x*x+.16*eye.y)*(.38+.62*endRoll);
-        bend+=R*fall*.078*v;
-        bend+=R*fall*vec2(.36*Y*endRoll+.084*turn*m.y,.16*y*endRoll-.07*turn*m.x);
-        bend+=R*fall*(1.-fall)*vec2(.205*Y*(.5-.64*x)+.108*eye.x,.158*X*(.82+.30*y));
-        path=mix(path,vec4(bend,p,min(1.,turn+.58*endRoll+.166*abs(x))),slab);
+        float bevel=max(.5,min(62.,R*.884));
+        float f=clamp(1.-dist/bevel,0.,1.);
+        float off=meniscusOffset(f,bevel,1.75,1.75,.72);
+        path=mix(path,vec4(m*off+a*dome,f,min(1.,turn+.58*m.x*m.x+.166*abs(x))),slab);
     }
     return path;
 }
@@ -137,40 +127,78 @@ void main(){
         if(frost>0.)scene=mix(scene,readSoft(q),frost);
         float finish=0.;
         vec3 light=vec3(0.);
-        if(power>0. && d<18.6){
-            float distancePx=length(ray);
-            vec2 axis=ray/max(.0001,distancePx);
+        float rLen=length(ray);
+        vec2 rn=rLen>.001?ray/rLen:n;
+        float diagLit=pow(min(1.,abs(dot(rn,lightDir))),1.8);
+        float rimShape=.55+.45*turn;
+        float rimW=mix(5.5,19.5,clamp(rimShape*(.35+.65*diagLit),0.,1.));
+        float baseReach=rimW*1.35+6.;
+        if(power>0. && d<baseReach){
+            vec2 axis=rn;
             vec2 lateral=vec2(-axis.y,axis.x);
             float skew=dot(a/halfSize,lateral);
-            float span=min(3.55,distancePx*.111+.28*slope);
+            float path=min(r*.92,40.)*(.30+slope*slope*(.52+.38*turn));
+            vec2 outside=p+(axis+lateral*skew*.18)*path;
+            vec3 env=readLight(outside);
+            float delta=abs(dot(env-mid,vec3(.224,.693,.083)));
+            float focus=smoothstep(.016,.32,delta);
+            float reach=rimW*1.35+6.*focus;
+            float span=min(5.2,rLen*(.14+.004*rimW)+.38*slope);
             vec2 offset=(axis+.36*skew*lateral)*span;
             vec3 disp=spectrum(mid,readSharp(q+offset*.91),readSharp(q-offset*1.073));
-            float shoulder=1.-smoothstep(.35,18.6,d);
-            scene+=disp*power*shoulder*(1.03+.14*turn);
-            if(d<9.65){
-                float path=min(r*.91,36.)*(.26+slope*slope*(.49+.37*turn));
-                vec2 outside=p+(axis+lateral*skew*.18)*path;
-                vec2 second=offset*(.56+.69*slope)+lateral*(1.63*slope);
-                vec3 env=readLight(outside);
-                vec3 mirror=env+power*.81*spectrum(env,readLight(outside-second),readLight(outside+second));
-                float delta=abs(dot(env-mid,vec3(.224,.693,.083)));
-                float focus=smoothstep(.024,.38,delta);
-                float coat=peak((d-1.39)/8.25)*(.146+.32*turn)*focus;
+            float shoulder=1.-smoothstep(.35,reach,d);
+            scene+=disp*power*.5*shoulder*(.88+.22*turn)*(1.+.15*(rimW/18.));
+            if(d<reach){
+                vec2 second=offset*(.62+.72*slope)+lateral*(1.85*slope);
+                vec3 mirror=env+power*.48*spectrum(env,readLight(outside-second),readLight(outside+second));
+                float coat=peak((d-2.2)/max(6.,reach*.82))*(.20+.34*turn)*focus;
                 scene=mix(scene,mirror,coat*power);
-                light=power*max(vec3(0.),.48*mirror+.71*(mid+disp)-.41*readSharp(p))
-                    *peak((d-2.05)/7.4)*(.25*focus)*(.74+.38*turn);
-                finish=power*focus*(.18+.22*turn);
+                float wrapCurve=smoothstep(.04,.85,turn);
+                float lipFadeW=1.-smoothstep(14.,28.,d);
+                float wrapEnv=exp(-d/max(4.6,rimW*.84))*lipFadeW;
+                vec2 outN=dot(axis,a)<0.?-axis:axis;
+                vec2 wTang=vec2(-outN.y,outN.x);
+                float rC=max(18.,r);
+                float maxArc=min(84.,(.40+.82*wrapCurve)*rC);
+                float th1=maxArc*.34/rC,th2=maxArc*.68/rC,th3=maxArc/rC;
+                vec3 wL=.45*readLight(p+rC*(sin(th1)*wTang-(1.-cos(th1))*wrapCurve*outN))
+                    +.35*readLight(p+rC*(sin(th2)*wTang-(1.-cos(th2))*wrapCurve*outN))
+                    +.20*readLight(p+rC*(sin(th3)*wTang-(1.-cos(th3))*wrapCurve*outN));
+                vec3 wR=.45*readLight(p-rC*(sin(th1)*wTang+(1.-cos(th1))*wrapCurve*outN))
+                    +.35*readLight(p-rC*(sin(th2)*wTang+(1.-cos(th2))*wrapCurve*outN))
+                    +.20*readLight(p-rC*(sin(th3)*wTang+(1.-cos(th3))*wrapCurve*outN));
+                vec3 LUMAw=vec3(.224,.693,.083);
+                float cL=max(wL.r,max(wL.g,wL.b))-min(wL.r,min(wL.g,wL.b))+dot(wL,LUMAw)*.35;
+                float cR=max(wR.r,max(wR.g,wR.b))-min(wR.r,min(wR.g,wR.b))+dot(wR,LUMAw)*.35;
+                vec3 wrapCol=mix(wR,wL,(cL+.08)/(cL+cR+.16));
+                float wLum=dot(wrapCol,LUMAw);
+                vec3 wrapSat=clamp(mix(vec3(wLum),wrapCol,1.38),0.,1.);
+                vec3 wrapDiff=abs(wrapSat-mid);
+                float wrapFocus=smoothstep(.015,.22,max(wrapDiff.r,max(wrapDiff.g,wrapDiff.b)));
+                vec3 wrapPrism=spectrum(wrapSat,wL,wR)*(.46*wrapFocus);
+                float rimLift=(1.-veil*.55)*(.18+.26*diagLit)*wrapEnv*wrapFocus;
+                vec3 wrapped=clamp(wrapSat+power*wrapPrism+rimLift*mix(vec3(1.),wrapSat,.55),0.,1.);
+                float wrapAmt=power*wrapEnv*(.46+.40*wrapCurve)*wrapFocus*(1.-veil*.55);
+                scene=mix(scene,wrapped,wrapAmt);
+                light=power*max(vec3(0.),.54*mirror+.74*(mid+disp)-.38*readSharp(p))
+                    *peak((d-2.8)/max(5.5,reach*.72))*(.32*focus)*(.78+.42*turn);
+                finish=power*focus*(.26+.30*turn);
             }
         }
         rgb=mix(scene,vec3(251.,251.,254.)/255.,veil)+light;
-        if(d<4.){
+        if(d<28.){
             float pixel=1./unit;
             float spec=pow(min(1.,abs(dot(n,lightDir)+along*.28)),7.);
-            float contact=(d-1.14)/max(.62*pixel,.76);
-            float line=(d-.46)/max(.62*pixel,.46);
-            float beam=min(1.,.095+.154*max(0.,-n.y)+.45*spec+finish);
-            rgb*=1.-(.05+.087*max(0.,n.y))*exp(-contact*contact);
-            rgb=mix(rgb,vec3(1.),.92*exp(-line*line)*beam);
+            float lipFade=1.-smoothstep(14.,28.,d);
+            float lipBand=exp(-d/max(2.5,rimW*.48))*lipFade;
+            float lipSoft=exp(-d/max(4.5,rimW))*lipFade;
+            float contact=(d-1.25)/max(.62*pixel,.92);
+            float line=(d-.58)/max(.62*pixel,.68);
+            float beam=min(1.,.14+.22*max(0.,-n.y)+.56*spec+finish);
+            float thick=(d-2.6)/(1.6+.12*rimW);
+            rgb*=1.-(.065+.10*max(0.,n.y))*exp(-contact*contact)-.075*exp(-thick*thick);
+            float shine=min(1.,.92*exp(-line*line)*beam+(.08+.28*diagLit)*lipBand+(.02+.08*diagLit)*lipSoft);
+            rgb=mix(rgb,vec3(1.),shine);
         }
     }else{
         float bevel=min(.80*r,selection?16.:28.);
@@ -183,20 +211,8 @@ void main(){
             ray=a*vec2(.18,.32)*peak(len/max(r,.001));
             offset=length(ray);
         }else{
-            float s=f*f*(1.50-.50*f);
-            float c=sqrt(max(0.,1.-s*s));
-            float st=s/1.48,ct=sqrt(1.-st*st);
-            offset=depth*(.565+.435*c)*(s*ct-c*st)/max(.001,c*ct+s*st);
-            float sweep=along*(.82-.28*along*along)+(.20+.28*f)*n.x*n.y+(n.y*n.y-n.x*n.x)*(.22-.40*f);
-            float stretch=(size.x-size.y)/(size.x+size.y);
-            float plate=1.-2.*r/min(size.x,size.y);
-            float shoulder=4.*f*(1.-f),diagonal=2.*n.x*n.y;
-            float turn=smoothstep(0.,1.,1.38*along*along+diagonal*diagonal);
-            float tip=max(0.,stretch*(n.x*n.x-n.y*n.y));
-            float fold=turn*(.45+.55*shoulder);
-            offset*=1.+shoulder*(.26*turn+.14*tip-.52*plate);
-            sweep+=fold*(-.62*along+.36*diagonal*stretch)+.21*tip*shoulder+.34*plate*shoulder*along;
-            ray=(n+tangent*sweep)*inversesqrt(1.+sweep*sweep)*offset+a*.13;
+            offset=meniscusOffset(f,bevel,1.0,1.75,.58);
+            ray=n*offset+a*.13;
         }
         vec2 q=clamp(p-ray,vec2(.5),max(vec2(.5),size-.5));
         rgb=readSharp(q);

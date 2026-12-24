@@ -18,39 +18,40 @@ namespace xg {
              sampleAt(layer,bounds,q-x+y).rgb+sampleAt(layer,bounds,q-x-y).rgb;
         return rgb/16.f;
     }
-    // GlassomUI Prism. The silhouette clips the glass, not the optical field.
-    // xy = displacement in logical pixels, z = slope, w = shoulder curvature.
+    inline float meniscusOffset(float f, float bevel, float lip, float pExp, float capRatio) {
+        if (f <= 0.0f) return 0.0f;
+        float s = pow(f, pExp) * 0.90f;
+        float c = sqrt(max(0.0f, 1.0f - s * s));
+        float st = s / 1.50f, ct = sqrt(max(0.0f, 1.0f - st * st));
+        float bend = (s * ct - c * st) / max(0.001f, c * ct + s * st);
+        float raw = 1.947368f * bevel * lip * (0.48f + 0.52f * c) * bend;
+        float cap = max(0.5f, capRatio * bevel);
+        return raw * cap * rsqrt(raw * raw + cap * cap);
+    }
+    // GlassomUI Prism hybrid. Smooth 3-shape rim/slab transition with monotonic
+    // soft-capped Snell meniscus (no S-twist, inverse-S or fold-over loop).
     inline float4 prismRay(float2 a, float2 h, float2 n, float d, float r, float2 eye) {
         float halfShort=min(h.x,h.y);
         float ratio=r/halfShort;
         float slab=1.0f-smoothstep(0.39f,0.84f,ratio);
         float2 v=clamp(a/h,float2(-1.0f),float2(1.0f));
         float x=v.x,y=v.y;
+        float dome=(1.0f-smoothstep(95.0f,125.0f,halfShort))*0.04f*max(0.0f,1.0f-dot(v,v));
         float4 path=float4(0.0f);
         if(slab<1.0f){
             float disk=smoothstep(0.81f,1.0f,ratio)*(1.0f-smoothstep(0.02f,0.84f,abs(h.x-h.y)/halfShort));
-            float f=max(0.0f,1.0f-d/max(0.5f,min(0.86f*r,35.0f)));
-            float p=max(0.0f,1.0f-d/max(0.5f,min(0.998f*r,46.0f)));
-            float fall=r*p*p*(2.33f-1.33f*p);
-            float lens=r*f*f*(0.88f+0.12f*f);
-            float tilt=dot(n,eye),endRoll=n.x*n.x;
-            float skew=0.36f*x+0.245f*y+0.23f*eye.x;
-            float2 barrel=float2(-n.x*(1.04f+0.08f*tilt),n.y*(0.685f-0.13f*tilt))*lens;
-            barrel.x+=fall*(1.0f-0.83f*endRoll)*skew;
-            barrel.y+=fall*(0.22f*n.x*x+0.16f*eye.y)*(0.38f+0.62f*endRoll);
-            barrel+=fall*0.078f*v;
+            float bevel=max(0.5f,min(0.98f*r,48.0f));
+            float f=clamp(1.0f-d/bevel,0.0f,1.0f);
+            float off=meniscusOffset(f,bevel,1.75f,1.70f,0.72f);
             float2 tangent=float2(-n.y,n.x);
             float z=dot(v,tangent),diagonal=2.0f*n.x*n.y;
             float turn=smoothstep(0.0f,1.0f,1.38f*z*z+diagonal*diagonal);
-            path=float4(barrel,f,turn);
+            path=float4(n*off+a*dome,f,turn);
             if(disk>0.0f){
-                float q=max(0.0f,1.0f-d/max(0.5f,min(0.90f*r,43.0f)));
-                float t=q*q*(2.32f-1.32f*q),shoulder=4.0f*q*(1.0f-q);
-                float c=sqrt(max(0.0f,1.0f-t*t)),st=t/1.48f,ct=sqrt(1.0f-st*st);
-                float size=1.48f*r*1.315789f*(0.565f+0.435f*c)*(t*ct-c*st)/max(0.001f,c*ct+t*st);
-                size*=1.0f+shoulder*turn*(0.26f-0.21f*tilt);
-                size*=-0.84f*(1.0f+(0.10f*diagonal-0.29f*tilt)*(0.42f+0.58f*shoulder));
-                float sweep=(0.48f*dot(tangent,eye)-0.20f*diagonal)*(0.34f+0.66f*shoulder);
+                float qb=max(0.5f,min(0.96f*r,48.0f));
+                float q=clamp(1.0f-d/qb,0.0f,1.0f);
+                float size=-meniscusOffset(q,qb,1.65f,1.45f,0.74f);
+                float sweep=0.05f*dot(tangent,eye)*q;
                 float2 sphere=(n+tangent*sweep)*(size*rsqrt(1.0f+sweep*sweep));
                 path=mix(path,float4(sphere,q,1.0f),disk);
             }
@@ -58,29 +59,18 @@ namespace xg {
         if(slab>0.0f){
             float2 e=max(float2(0.0f),h-abs(a));
             float R=min(72.0f,0.67f*halfShort+0.21f*r);
-            float X=x*(1.0f-x*x),Y=y*(1.0f-y*y);
-            float2 axis=R*float2(1.087f+0.10f*x*y-0.134f*Y,1.02f+0.14f*x*y+0.19f*X-0.044f*y);
-            float2 u=1.0f-e/min(h*0.945f,axis);
+            float2 axis=max(float2(0.5f),min(h*0.945f,float2(R)));
+            float2 u=1.0f-e/axis;
             float2 rim=0.5f*(u+sqrt(u*u+0.034f));
             float len=length(rim);
             float2 m=sign(a)*smoothstep(float2(0.0f),float2(0.175f),abs(v))*rim/max(0.0001f,len);
             float turn=2.0f*abs(m.x*m.y);
             float face=mix(min(e.x,e.y),d,smoothstep(0.0f,1.0f,turn));
             float dist=mix(face,max(0.0f,(1.0f-len)*R),0.48f*(1.0f-smoothstep(0.55f,1.06f,len)));
-            float p=max(0.0f,1.0f-dist/min(62.0f,R*(0.884f+0.18f*x*y+0.18f*X)));
-            float f=max(0.0f,1.0f-dist/min(48.0f,R*(0.714f+0.14f*x*y-0.115f*Y)));
-            float fall=p*p*(2.33f-1.33f*p);
-            float lens=R*f*f*(0.88f+0.12f*f);
-            m.x*=1.0f-0.16f*y*y;
-            float tilt=dot(m,eye),endRoll=m.x*m.x;
-            float skew=0.36f*x+0.245f*y+0.23f*eye.x;
-            float2 bend=float2(-m.x*(1.04f+0.08f*tilt),m.y*(0.685f-0.13f*tilt))*lens;
-            bend.x+=R*fall*(1.0f-0.83f*endRoll)*(skew+0.115f*X+0.059f*y*(1.0f-2.0f*x*x));
-            bend.y+=R*fall*(0.22f*m.x*x+0.16f*eye.y)*(0.38f+0.62f*endRoll);
-            bend+=R*fall*0.078f*v;
-            bend+=R*fall*float2(0.36f*Y*endRoll+0.084f*turn*m.y,0.16f*y*endRoll-0.07f*turn*m.x);
-            bend+=R*fall*(1.0f-fall)*float2(0.205f*Y*(0.5f-0.64f*x)+0.108f*eye.x,0.158f*X*(0.82f+0.30f*y));
-            path=mix(path,float4(bend,p,min(1.0f,turn+0.58f*endRoll+0.166f*abs(x))),slab);
+            float bevel=max(0.5f,min(62.0f,R*0.884f));
+            float f=clamp(1.0f-dist/bevel,0.0f,1.0f);
+            float off=meniscusOffset(f,bevel,1.75f,1.75f,0.72f);
+            path=mix(path,float4(m*off+a*dome,f,min(1.0f,turn+0.58f*m.x*m.x+0.166f*abs(x))),slab);
         }
         return path;
     }
@@ -145,40 +135,78 @@ namespace xg {
         if(frost>0.0f)scene=mix(scene,diffuse(layer,bounds,paneRect.xy+q,4.65f),frost);
         float finish=0.0f;
         float3 light=float3(0.0f);
-        if(power>0.0f && d<18.6f){
-            float distancePx=length(ray);
-            float2 axis=ray/max(0.0001f,distancePx);
+        float rLen=length(ray);
+        float2 rn=rLen>0.001f?ray/rLen:n;
+        float diagLit=pow(min(1.0f,abs(dot(rn,lightDir))),1.8f);
+        float rimShape=0.55f+0.45f*turn;
+        float rimW=mix(5.5f,19.5f,clamp(rimShape*(0.35f+0.65f*diagLit),0.0f,1.0f));
+        float baseReach=rimW*1.35f+6.0f;
+        if(power>0.0f && d<baseReach){
+            float2 axis=rn;
             float2 lateral=float2(-axis.y,axis.x);
             float skew=dot(a/halfSize,lateral);
-            float span=min(3.55f,distancePx*0.111f+0.28f*slope);
+            float path=min(r*0.92f,40.0f)*(0.30f+slope*slope*(0.52f+0.38f*turn));
+            float2 outside=p+(axis+lateral*skew*0.18f)*path;
+            float3 env=sampleAt(layer,bounds,paneRect.xy+outside).rgb;
+            float delta=abs(dot(env-mid,float3(0.224f,0.693f,0.083f)));
+            float focus=smoothstep(0.016f,0.32f,delta);
+            float reach=rimW*1.35f+6.0f*focus;
+            float span=min(5.2f,rLen*(0.14f+0.004f*rimW)+0.38f*slope);
             float2 offset=(axis+0.36f*skew*lateral)*span;
             float3 disp=spectrum(mid,sampleAt(layer,bounds,paneRect.xy+q+offset*0.91f).rgb,sampleAt(layer,bounds,paneRect.xy+q-offset*1.073f).rgb);
-            float shoulder=1.0f-smoothstep(0.35f,18.6f,d);
-            scene+=disp*power*shoulder*(1.03f+0.14f*turn);
-            if(d<9.65f){
-                float path=min(r*0.91f,36.0f)*(0.26f+slope*slope*(0.49f+0.37f*turn));
-                float2 outside=p+(axis+lateral*skew*0.18f)*path;
-                float2 second=offset*(0.56f+0.69f*slope)+lateral*(1.63f*slope);
-                float3 env=sampleAt(layer,bounds,paneRect.xy+outside).rgb;
-                float3 mirror=env+power*0.81f*spectrum(env,sampleAt(layer,bounds,paneRect.xy+outside-second).rgb,sampleAt(layer,bounds,paneRect.xy+outside+second).rgb);
-                float delta=abs(dot(env-mid,float3(0.224f,0.693f,0.083f)));
-                float focus=smoothstep(0.024f,0.38f,delta);
-                float coat=peak((d-1.39f)/8.25f)*(0.146f+0.32f*turn)*focus;
+            float shoulder=1.0f-smoothstep(0.35f,reach,d);
+            scene+=disp*power*0.5f*shoulder*(0.88f+0.22f*turn)*(1.0f+0.15f*(rimW/18.0f));
+            if(d<reach){
+                float2 second=offset*(0.62f+0.72f*slope)+lateral*(1.85f*slope);
+                float3 mirror=env+power*0.48f*spectrum(env,sampleAt(layer,bounds,paneRect.xy+outside-second).rgb,sampleAt(layer,bounds,paneRect.xy+outside+second).rgb);
+                float coat=peak((d-2.2f)/max(6.0f,reach*0.82f))*(0.20f+0.34f*turn)*focus;
                 scene=mix(scene,mirror,coat*power);
-                light=power*max(float3(0.0f),0.48f*mirror+0.71f*(mid+disp)-0.41f*sampleAt(layer,bounds,paneRect.xy+p).rgb)
-                    *peak((d-2.05f)/7.4f)*(0.25f*focus)*(0.74f+0.38f*turn);
-                finish=power*focus*(0.18f+0.22f*turn);
+                float wrapCurve=smoothstep(0.04f,0.85f,turn);
+                float lipFadeW=1.0f-smoothstep(14.0f,28.0f,d);
+                float wrapEnv=exp(-d/max(4.6f,rimW*0.84f))*lipFadeW;
+                float2 outN=dot(axis,a)<0.0f?-axis:axis;
+                float2 wTang=float2(-outN.y,outN.x);
+                float rC=max(18.0f,r);
+                float maxArc=min(84.0f,(0.40f+0.82f*wrapCurve)*rC);
+                float th1=maxArc*0.34f/rC,th2=maxArc*0.68f/rC,th3=maxArc/rC;
+                float3 wL=0.45f*sampleAt(layer,bounds,paneRect.xy+p+rC*(sin(th1)*wTang-(1.0f-cos(th1))*wrapCurve*outN)).rgb
+                    +0.35f*sampleAt(layer,bounds,paneRect.xy+p+rC*(sin(th2)*wTang-(1.0f-cos(th2))*wrapCurve*outN)).rgb
+                    +0.20f*sampleAt(layer,bounds,paneRect.xy+p+rC*(sin(th3)*wTang-(1.0f-cos(th3))*wrapCurve*outN)).rgb;
+                float3 wR=0.45f*sampleAt(layer,bounds,paneRect.xy+p-rC*(sin(th1)*wTang+(1.0f-cos(th1))*wrapCurve*outN)).rgb
+                    +0.35f*sampleAt(layer,bounds,paneRect.xy+p-rC*(sin(th2)*wTang+(1.0f-cos(th2))*wrapCurve*outN)).rgb
+                    +0.20f*sampleAt(layer,bounds,paneRect.xy+p-rC*(sin(th3)*wTang+(1.0f-cos(th3))*wrapCurve*outN)).rgb;
+                float3 LUMAw=float3(0.224f,0.693f,0.083f);
+                float cL=max(wL.r,max(wL.g,wL.b))-min(wL.r,min(wL.g,wL.b))+dot(wL,LUMAw)*0.35f;
+                float cR=max(wR.r,max(wR.g,wR.b))-min(wR.r,min(wR.g,wR.b))+dot(wR,LUMAw)*0.35f;
+                float3 wrapCol=mix(wR,wL,(cL+0.08f)/(cL+cR+0.16f));
+                float wLum=dot(wrapCol,LUMAw);
+                float3 wrapSat=clamp(mix(float3(wLum),wrapCol,1.38f),0.0f,1.0f);
+                float3 wrapDiff=abs(wrapSat-mid);
+                float wrapFocus=smoothstep(0.015f,0.22f,max(wrapDiff.r,max(wrapDiff.g,wrapDiff.b)));
+                float3 wrapPrism=spectrum(wrapSat,wL,wR)*(0.46f*wrapFocus);
+                float rimLift=(1.0f-veil*0.55f)*(0.18f+0.26f*diagLit)*wrapEnv*wrapFocus;
+                float3 wrapped=clamp(wrapSat+power*wrapPrism+rimLift*mix(float3(1.0f),wrapSat,0.55f),0.0f,1.0f);
+                float wrapAmt=power*wrapEnv*(0.46f+0.40f*wrapCurve)*wrapFocus*(1.0f-veil*0.55f);
+                scene=mix(scene,wrapped,wrapAmt);
+                light=power*max(float3(0.0f),0.54f*mirror+0.74f*(mid+disp)-0.38f*sampleAt(layer,bounds,paneRect.xy+p).rgb)
+                    *peak((d-2.8f)/max(5.5f,reach*0.72f))*(0.32f*focus)*(0.78f+0.42f*turn);
+                finish=power*focus*(0.26f+0.30f*turn);
             }
         }
         rgb=mix(scene,float3(251.0f,251.0f,254.0f)/255.0f,veil)+light;
-        if(d<4.0f){
+        if(d<28.0f){
             float pixel=1.0f/max(1.0f,displayScale);
             float spec=pow(min(1.0f,abs(dot(n,lightDir)+along*0.28f)),7.0f);
-            float contact=(d-1.14f)/max(0.62f*pixel,0.76f);
-            float line=(d-0.46f)/max(0.62f*pixel,0.46f);
-            float beam=min(1.0f,0.095f+0.154f*max(0.0f,-n.y)+0.45f*spec+finish);
-            rgb*=1.0f-(0.05f+0.087f*max(0.0f,n.y))*exp(-contact*contact);
-            rgb=mix(rgb,float3(1.0f),0.92f*exp(-line*line)*beam);
+            float lipFade=1.0f-smoothstep(14.0f,28.0f,d);
+            float lipBand=exp(-d/max(2.5f,rimW*0.48f))*lipFade;
+            float lipSoft=exp(-d/max(4.5f,rimW))*lipFade;
+            float contact=(d-1.25f)/max(0.62f*pixel,0.92f);
+            float line=(d-0.58f)/max(0.62f*pixel,0.68f);
+            float beam=min(1.0f,0.14f+0.22f*max(0.0f,-n.y)+0.56f*spec+finish);
+            float thick=(d-2.6f)/(1.6f+0.12f*rimW);
+            rgb*=1.0f-(0.065f+0.10f*max(0.0f,n.y))*exp(-contact*contact)-0.075f*exp(-thick*thick);
+            float shine=min(1.0f,0.92f*exp(-line*line)*beam+(0.08f+0.28f*diagLit)*lipBand+(0.02f+0.08f*diagLit)*lipSoft);
+            rgb=mix(rgb,float3(1.0f),shine);
         }
     }else{
         float bevel=min(0.80f*r,selection?16.0f:28.0f);
@@ -191,20 +219,8 @@ namespace xg {
             ray=a*float2(0.18f,0.32f)*peak(len/max(r,0.001f));
             offset=length(ray);
         }else{
-            float s=f*f*(1.50f-0.50f*f);
-            float c=sqrt(max(0.0f,1.0f-s*s));
-            float st=s/1.48f,ct=sqrt(1.0f-st*st);
-            offset=depth*(0.565f+0.435f*c)*(s*ct-c*st)/max(0.001f,c*ct+s*st);
-            float sweep=along*(0.82f-0.28f*along*along)+(0.20f+0.28f*f)*n.x*n.y+(n.y*n.y-n.x*n.x)*(0.22f-0.40f*f);
-            float stretch=(size.x-size.y)/(size.x+size.y);
-            float plate=1.0f-2.0f*r/min(size.x,size.y);
-            float shoulder=4.0f*f*(1.0f-f),diagonal=2.0f*n.x*n.y;
-            float turn=smoothstep(0.0f,1.0f,1.38f*along*along+diagonal*diagonal);
-            float tip=max(0.0f,stretch*(n.x*n.x-n.y*n.y));
-            float fold=turn*(0.45f+0.55f*shoulder);
-            offset*=1.0f+shoulder*(0.26f*turn+0.14f*tip-0.52f*plate);
-            sweep+=fold*(-0.62f*along+0.36f*diagonal*stretch)+0.21f*tip*shoulder+0.34f*plate*shoulder*along;
-            ray=(n+tangent*sweep)*rsqrt(1.0f+sweep*sweep)*offset+a*0.13f;
+            offset=meniscusOffset(f,bevel,1.0f,1.75f,0.58f);
+            ray=n*offset+a*0.13f;
         }
         float2 q=clamp(p-ray,float2(0.5f),max(float2(0.5f),size-0.5f));
         rgb=sampleAt(layer,bounds,paneRect.xy+q).rgb;
