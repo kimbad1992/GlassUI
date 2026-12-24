@@ -200,6 +200,72 @@ async function incremental(mode) {
   await p.close();
 }
 
+// Background import and floating panels, compared through rendered pixels only.
+async function scenes() {
+  const p=await page(700,460);
+  await p.goto('about:blank');
+  await p.addStyleTag({path:asset('xieca.css')});
+  await p.addScriptTag({path:asset('xieca.js')});
+  const result=await p.evaluate(async()=>{
+    const root=document.createElement('main');
+    root.style.cssText='width:600px;height:400px;position:relative';
+    document.body.style.margin=0;document.body.append(root);
+    root.innerHTML='<div data-xg-pane style="position:absolute;left:20px;top:20px;width:220px;height:160px;border-radius:20px"></div>'+
+      '<aside data-xg-float style="position:absolute;left:300px;top:20px;width:220px;height:900px;border-radius:20px"></aside>';
+    const [pane,float]=root.children;
+    const bytes=canvas=>{
+      const copy=document.createElement('canvas');copy.width=canvas.width;copy.height=canvas.height;
+      const c=copy.getContext('2d',{willReadFrequently:true});c.drawImage(canvas,0,0);
+      return (x,y,w=1,h=1)=>c.getImageData(x,y,w,h).data;
+    };
+    const holes=(c,w,h)=>{c.clearRect(0,0,w,h);c.fillStyle='#f80';c.fillRect(0,0,40,40)};
+    const ui=XiecaGlass.mount(root,{local:true,theme:'dark',background:holes,opacity:0,contrast:true});
+    if(ui.engine!=='webgl2'){ui.destroy();return {engine:'skipped'}}
+    const surface=()=>bytes(root.querySelector('.xg-surface')),wash=()=>bytes(float.querySelector('.xg-wash'));
+    ui.render();
+    // Cleared pixels look the same through clear glass and beside it.
+    const seen=surface(),outside=seen(270,300),inside=seen(130,100);
+    const hole=Math.max(...[0,1,2].map(i=>Math.abs(outside[i]-inside[i])));
+    // A panel longer than the canvas keeps one canvas pixel per device pixel.
+    const size=[float.querySelector('.xg-wash').width,float.querySelector('.xg-wash').height];
+    // Moving panes and panels incrementally ends in the same pixels as a full redraw.
+    const lines=(c,w,h)=>{c.fillStyle='#123';c.fillRect(0,0,w,h);c.fillStyle='#fc6';for(let x=0;x<w;x+=14)c.fillRect(x,0,5,h)};
+    ui.update({background:lines,contrast:false,opacity:28});ui.render();
+    let worst=0;
+    for(const [a,b] of [[24,20],[61,20],[61,-37.5],[20,12]]){
+      pane.style.top=a+'px';float.style.top=b+'px';ui.render();
+      const partial=[surface()(0,0,600,400),wash()(0,0,220,900)];
+      ui.invalidate();ui.render();
+      [surface()(0,0,600,400),wash()(0,0,220,900)].forEach((full,k)=>full.forEach((v,i)=>{worst=Math.max(worst,Math.abs(v-partial[k][i]))}));
+    }
+    // Four grey columns stay in place for plain, density-corrected and vector sources.
+    const chart=document.createElement('canvas');chart.width=1200;chart.height=800;
+    const c=chart.getContext('2d');[20,90,160,230].forEach((v,i)=>{c.fillStyle=`rgb(${v} ${v} ${v})`;c.fillRect(i*300,0,300,800)});
+    const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 8">'+[20,90,160,230].map((v,i)=>`<path fill="rgb(${v},${v},${v})" d="M${i*3} 0h3v8h-3z"/>`).join('')+'</svg>';
+    const load=async set=>{const image=new Image();set(image);await image.decode();return image};
+    const sources=[chart,await load(i=>{i.src=chart.toDataURL()}),await load(i=>{i.srcset=chart.toDataURL()+' 2x'}),
+      await load(i=>{i.src=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}))})];
+    pane.style.top='420px';float.style.left='900px';
+    const columns=sources.map(background=>{
+      ui.update({background});ui.render();
+      const at=surface();return [75,225,375,525].map(x=>at(x,390)[0]);
+    });
+    ui.destroy();
+    return {engine:'webgl2',hole,size,worst,columns};
+  });
+  console.log('Scenes',JSON.stringify(result));
+  if(result.engine==='webgl2'){
+    assert(result.hole<=1,'Glass and page must read the same background');
+    assert.deepEqual(result.size,[220,900],'A long panel must keep device resolution');
+    assert(result.worst<=1,'Partial and full redraw must agree');
+    for(const row of result.columns){
+      assert(row.every((v,i)=>!i||v>row[i-1]+4),'The whole picture must stay in frame '+row);
+      assert(row.every((v,i)=>Math.abs(v-result.columns[0][i])<=3),'Every source type must map alike '+row);
+    }
+  }
+  await p.close();
+}
+
 async function trackProfile(input) {
   await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
   const host=input.parentElement;
@@ -418,6 +484,7 @@ try {
   });
   await optics('');await optics('cpu');
   await incremental('');await incremental('cpu');
+  await scenes();
   await demoFlow(320,688);
   await demoFlow(393,844,'cpu');
   await demoFlow(1440,900);

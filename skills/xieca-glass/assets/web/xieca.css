@@ -110,6 +110,8 @@
   -webkit-backdrop-filter:none;backdrop-filter:none;
 }
 .xg-panel::before {background:linear-gradient(var(--xg-legibility),var(--xg-legibility)),rgb(251 251 254 / var(--xg-veil))}
+/* WebGL 2가 그린 바탕에는 유백색과 대비 보정이 이미 들어 있다. */
+.xg-wash[data-xg-painted]+.xg-panel::before {background:none}
 .xg-bed {z-index:0;display:block;overflow:hidden;overflow:clip}
 .xg-bed>.xg-lens {position:absolute;display:block}
 .xg-bed>.xg-lens[hidden]{display:none}
