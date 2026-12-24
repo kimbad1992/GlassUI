@@ -30,6 +30,18 @@ void lighting(vec3 c,vec2 p,out vec3 noon,out vec3 late){
   late+=vec3(.089,.095,.142)*smoothstep(.74,1.,lum)*shade;
   late+=c*lamp*.49;
 }
+vec2 contourAt(vec2 a,vec2 core,float r,vec2 stepVec){
+  vec2 q=a+stepVec;
+  vec2 c=clamp(q,-core,core);
+  vec2 v=q-c;
+  float l=length(v);
+  return l>.001?c+v*(r/l):q;
+}
+float rimEnergy(vec3 c,vec3 ref){
+  float s=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b));
+  vec3 df=abs(c-ref);
+  return s*.85+dot(c,L)*.72+max(df.r,max(df.g,df.b))*1.65;
+}
 void main(){
   vec2 p=position();
   vec3 scene=imageAt(p,baseLod),rawD,rawN;
@@ -49,7 +61,11 @@ void main(){
   float power=1.-A*A;
   float rectangular=slabMix(b);
   float reach=slabReach(b);
-  bool onFacet=d<(rectangular>.0001?max(min(.998*b.r,46.),reach*1.38):min(.998*b.r,46.)) && b.sd<2.1;
+  float shortH=max(.5,min(b.h.x,b.h.y));
+  float ratio=b.r/shortH,aspect=abs(b.h.x-b.h.y)/shortH;
+  bool fullAperture=ratio>.79||(ratio>.29&&ratio<.97&&aspect<.66);
+  float facetBand=fullAperture?shortH:max(clamp(.96*b.r+26.,38.,56.)+6.,reach*1.24);
+  bool onFacet=(d<max(facetBand,28.)) && b.sd<2.1;
   Trace ray=Trace(vec2(0.),vec2(0.),0.,0.,0.);
   if(onFacet)ray=traceRay(b,box.xy,false,depth);
   float f=ray.curve;
@@ -61,14 +77,14 @@ void main(){
   float lx=dot(qx,qx),ly=dot(qy,qy);
   vec2 major=lx>ly?qx:qy;
   float footprint=max(lx,ly);
-  float shoulder=1.-smoothstep(.35,mix(18.6,20.5,study),d);
-  float inner=mix(toggle?.80:nav?.79:.94,.96,study)*b.r;
-  float centre=smoothstep(.16,mix(min(34.,inner),reach*.706,rectangular),d);
-  float sigma=mix(toggle?4.65:nav?5.1:5.65,4.65,study)*(.75+.46*A);
-  float fog=mix(smoothstep(0.,.58,A),smoothstep(.04,1.,A*A),study);
-  float frostAt=fog*centre;
+  float inner=mix(toggle?.82:nav?.84:.92,.95,study)*b.r;
+  float centre=smoothstep(.16,mix(min(34.,inner),clamp(.65*b.r+14.,18.,36.),rectangular),d);
+  // Crystal-clear Liquid Glass: fine optical softening; extends uniformly to border as opacity rises.
+  float sigma=mix(toggle?1.5:nav?1.65:1.75,1.35,study)*(.35+.65*A);
+  float fog=mix(smoothstep(.28,1.,A)*.38,smoothstep(.30,1.,A*A)*.28,study);
+  float frostAt=fog*mix(centre,1.,smoothstep(.25,.85,A));
   float sharpLod=max(baseLod,.5*log2(max(1.,texels*texels*max(min(lx,ly)*.81,footprint*.09))));
-  sharpLod=max(sharpLod,log2(max(.001,(1.-study)*texels*(.92+.36*shoulder))));
+  sharpLod=max(sharpLod,log2(max(.001,(1.-study)*texels*(.92+.18*(1.-smoothstep(.35,24.,d))))));
   vec3 focus=imageAt(q,sharpLod);
   if(footprint*texels*texels>2.65 && onFacet){
     focus=.42*focus+.29*(imageAt(q+major*.328,sharpLod)+imageAt(q-major*.328,sharpLod));
@@ -76,62 +92,116 @@ void main(){
   vec3 soft=focus;
   if(frostAt>.001)soft=cloudy(q,sigma);
   vec3 material=mix(focus,soft,frostAt);
-  vec3 glow=vec3(0.);
-  float sheen=0.;
-  if(shoulder>0. && power>0.){
-    vec2 tangent=vec2(-ray.unit.y,ray.unit.x);
-    float along=dot(b.a/b.h,tangent);
-    // Angular dispersion is tied to the green path and local incident light.
-    float span=min(3.55,length(ray.bend)*.111+.28*f);
-    vec2 spread=(ray.unit+.36*along*tangent)*span;
-    float lod=max(sharpLod,log2(texels*(.79+.49*f)));
-    vec3 center=imageAt(q,lod);
-    vec3 red=imageAt(q+spread*.91,lod);
-    vec3 blue=imageAt(q-spread*1.073,lod);
-    vec3 innerRay=dispersive(center,red,blue,power*(1.03+.14*ray.turn));
-    float path=min(b.r*.91,36.)*(.26+f*f*(.49+.37*ray.turn));
-    vec2 outside=p+ray.unit*path+tangent*along*path*.18;
-    float blur=log2(max(1.,1.44*texels));
-    vec3 env=imageAt(outside,blur);
-    vec2 spread2=spread*(.56+.69*f)+tangent*(1.63*f);
-    vec3 mirror=dispersive(env,imageAt(outside-spread2,blur),imageAt(outside+spread2,blur),power*.81);
-    float delta=abs(dot(env-center,L));
-    float focusLight=smoothstep(.024,.38,delta);
-    float coat=peak((d-1.39)/8.25)*(.146+.32*ray.turn)*mix(.43,1.,focusLight);
-    material+=(innerRay-center)*shoulder;
-    material=mix(material,mirror,coat*power);
-    float hot=dot(center,L);
-    vec3 crest=max(vec3(0.),.48*mirror+.71*innerRay-.41*scene);
-    glow=power*crest*peak((d-2.05)/7.4)*(.043+.256*focusLight)*(.74+.38*ray.turn);
-    sheen=power*(.13+.57*ray.glint+.19*ray.turn)*(.25+.73*max(hot,dot(env,L))+.22*focusLight);
+  vec3 glow=vec3(0.),rimTint=vec3(1.);
+  float sheen=0.,bgBright=0.,sceneHot=0.,focusLight=0.,pastelGuard=1.;
+  vec2 viewV=2.*box.xy/screen-1.;
+  viewV*=inversesqrt(1.+dot(viewV,viewV));
+  vec2 localLightDir=paneAmbientDir(box.xy,viewV);
+  if(d<24.){
+    float rLen=length(ray.bend);
+    vec2 rn=rLen>.001?ray.bend/rLen:b.n;
+    vec2 outN=dot(rn,b.n)<0.?-rn:rn;
+    vec2 tang=vec2(-outN.y,outN.x);
+    float wrapCurve=smoothstep(.06,.85,ray.turn);
+    // Contour-sliding 2-stage TIR rim waveguide (0 trig calls): guides bright & vivid color around the rim.
+    float rC=max(18.,b.r);
+    vec2 core=max(vec2(0.),b.h-b.r);
+    float probeR=clamp(.42*b.r+8.,10.,34.);
+    float arc1=clamp((.38+.42*wrapCurve)*rC,18.,44.);
+    float arc2=clamp((.85+.85*wrapCurve)*rC,42.,158.);
+    float drop1=min(rC*.30,wrapCurve*arc1*.22);
+    float drop2=min(rC*.46,wrapCurve*arc2*.30);
+    float envLod1=log2(max(1.,2.6*texels)),envLod2=log2(max(1.,4.0*texels));
+    vec3 envOut=imageAt(p+outN*probeR,envLod1);
+    vec3 envL1=imageAt(box.xy+contourAt(b.a,core,b.r,tang*arc1+outN*(3.-drop1)),envLod1);
+    vec3 envR1=imageAt(box.xy+contourAt(b.a,core,b.r,-tang*arc1+outN*(3.-drop1)),envLod1);
+    vec3 envL2=imageAt(box.xy+contourAt(b.a,core,b.r,tang*arc2+outN*(3.-drop2)),envLod2);
+    vec3 envR2=imageAt(box.xy+contourAt(b.a,core,b.r,-tang*arc2+outN*(3.-drop2)),envLod2);
+    float eL1=rimEnergy(envL1,focus),eL2=rimEnergy(envL2,focus);
+    float eR1=rimEnergy(envR1,focus),eR2=rimEnergy(envR2,focus);
+    float wL1=eL1*eL1*eL1,wL2=eL2*eL2*eL2,wR1=eR1*eR1*eR1,wR2=eR2*eR2*eR2;
+    vec3 envL=mix(envL1,envL2,(wL2+.001)/(wL1+wL2+.002));
+    vec3 envR=mix(envR1,envR2,(wR2+.001)/(wR1+wR2+.002));
+    float lMid=dot(focus,L),lOut=dot(envOut,L),lL=dot(envL,L),lR=dot(envR,L);
+    float peakLum=max(lOut,max(lL,lR));
+    float lumRange=max(abs(lOut-lMid),abs(lL-lR)*.92);
+    bgBright=smoothstep(.20,.86,peakLum);
+    vec2 gradLight=outN*(lOut-lMid)*1.6+tang*(lL-lR)*1.5;
+    float gradMag=length(gradLight);
+    localLightDir=normalize(localLightDir*.36+gradLight*2.3);
+    float lightAlign=pow(sat(abs(dot(outN,localLightDir))),2.0);
+    sceneHot=sat(bgBright*(.46+.54*lightAlign)+smoothstep(.03,.30,gradMag)*.48);
+    float sOut=rimEnergy(envOut,focus),sL=rimEnergy(envL,focus),sR=rimEnergy(envR,focus);
+    float pL=sL*sL*sL,pR=sR*sR*sR;
+    vec3 sideCol=mix(envR,envL,(pL+.001)/(pL+pR+.002));
+    float waveW=clamp(.52+.40*wrapCurve+.34*(max(sL,sR)-sOut),.38,.96);
+    vec3 rimCol=mix(envOut,sideCol,waveW);
+    float rimLum=dot(rimCol,L);
+    rimTint=clamp(mix(vec3(rimLum),rimCol,1.62),0.,1.);
+    vec3 rimDelta=abs(rimTint-focus);
+    float chromaContrast=max(rimDelta.r,max(rimDelta.g,rimDelta.b));
+    focusLight=smoothstep(.014,.22,max(lumRange,chromaContrast*.98));
+    pastelGuard=1.-smoothstep(.76,.96,lMid)*.58;
+    if(power>0.){
+      float shapeDisp=mix(.46+.52*ray.turn,.98,1.-rectangular);
+      float dispReach=mix(11.,22.,sat(.35+.45*ray.turn+.25*sceneHot));
+      if(d<dispReach && split>.001){
+        float span=min(3.2,rLen*.10+.26*f)*(.78+.38*sceneHot);
+        float along=dot(b.a/b.h,tang);
+        vec2 spread=(rn+.28*along*tang)*span;
+        float dLod=max(sharpLod,log2(max(1.,texels*(.82+.35*f))));
+        vec3 red=imageAt(q+spread*.88,dLod);
+        vec3 blue=imageAt(q-spread*1.08,dLod);
+        float shoulder=(1.-smoothstep(.35,dispReach,d))*smoothstep(.02,.24,f);
+        vec3 innerRay=dispersive(focus,red,blue,power*1.04*shoulder*shapeDisp*(.74+.50*focusLight));
+        material+=(innerRay-focus);
+      }
+      float lipFadeW=1.-smoothstep(10.,22.,d);
+      float tubeW=3.8+3.8*wrapCurve+2.0*sceneHot;
+      float rimBand=exp(-d/tubeW)*lipFadeW;
+      float wrapAmt=power*rimBand*focusLight*pastelGuard*(.38+.44*wrapCurve)*(.58+.42*sceneHot)*(1.-A*.45);
+      material=mix(material,rimTint,wrapAmt);
+      glow=power*rimTint*peak((d-1.4)/max(3.8,tubeW))*(.15+.32*sceneHot)*(.42+.58*focusLight)*(.68+.42*ray.turn)*pastelGuard;
+      sheen=power*focusLight*(.20+.32*sceneHot+.20*ray.turn);
+    }
   }
   vec3 baseDay,baseNight;
   lighting(clamp(material,0.,1.),p,baseDay,baseNight);
-  float openness=mix(A,A*A*A,study);
-  float through=1.-(1.-study)*smoothstep(1.,min(32.,inner),d);
-  float veil=mix(openness,openness*openness*openness,.90*through);
-  float readability=(1.-study)*smoothstep(toggle?4.:6.,toggle?15.:nav?17.:24.,d);
-  // Keep the wall's tonal steps visible even when the opacity is very low.
-  // This correction is continuous in A. It never changes theme or clips luma.
-  float centerLight=.551+highContrast*.189;
-  float centerDark=.40+highContrast*.25;
-  float white=mix(veil,centerLight+(1.-centerLight)*veil*veil*veil,readability);
-  float blue=mix(veil,centerDark+(1.-centerDark)*veil*veil,readability);
-  vec3 glassDay=mix(baseDay,frost,white);
+  // Apply opacity uniformly all the way to the outer border (d = 0) with no transparent rim ring.
+  float ui=1.-study;
+  float veil=mix(A,A*A*A,study);
+  vec3 clearDay=mix(baseDay,pow(max(baseDay,vec3(0.)),vec3(.78)),.46*ui*(1.-A*.55));
+  float baseLight=ui*(.14*smoothstep(0.,.18,A)+highContrast*.36);
+  float baseDark=ui*(.22*smoothstep(0.,.18,A)+highContrast*.32);
+  float white=baseLight+(1.-baseLight)*pow(veil,2.35);
+  float blue=baseDark+(1.-baseDark)*veil*veil;
+  vec3 glassDay=mix(clearDay,frost,white);
   vec3 glassNight=mix(baseNight,ink,blue);
   float skewed=b.a.y/b.h.y+.17*b.a.x/b.h.x;
-  glassDay+=.013*power*readability*(-skewed)*vec3(.87,.94,1.);
-  glassNight+=.02*power*readability*(1.-skewed)*vec3(.46,.68,.93);
-  if(onFacet){
-    float contact=smoothLine(d-1.14,.76);
-    float polished=smoothLine(d-.46,.46);
-    float beam=sat(.095+.154*max(0.,-b.n.y)+.45*ray.glint+sheen*.53);
-    float cut=(.05+.087*max(0.,b.n.y))*contact;
-    float flare=edge*(polished*beam+.011*ray.glint*gauss(d/6.));
+  glassDay+=.013*power*ui*(-skewed)*vec3(.87,.94,1.);
+  glassNight+=.02*power*ui*(1.-skewed)*vec3(.46,.68,.93);
+  if(d<22.){
+    float rimFade=1.-smoothstep(.72,1.,A);
+    float along=dot(b.a/b.h,vec2(-b.n.y,b.n.x));
+    float specBroad=pow(sat(abs(dot(b.n,localLightDir)+along*.22)),5.5);
+    float specPin=pow(sat(abs(dot(b.n,localLightDir)+along*.18)),20.);
+    float cushionW=mix(2.2,5.6,sat(.25+.45*ray.turn+.30*sceneHot));
+    float lipFade=1.-smoothstep(7.,16.,d);
+    float innerGlow=exp(-d/cushionW)*lipFade;
+    float contact=smoothLine(d-1.35,.90);
+    float polished=smoothLine(d-.60,.58);
+    float cut=(.035+.065*max(0.,b.n.y))*(1.-.55*sceneHot)*contact*rimFade;
+    float hairline=polished*sat(.10+.14*max(0.,-b.n.y)+rimFade*(.44*bgBright+.48*specBroad*(.32+.68*sceneHot)+.38*specPin*(.38+.62*bgBright)+sheen));
+    float cushion=innerGlow*pastelGuard*rimFade*(.018+.13*sceneHot*(.42+.58*ray.turn)+.08*specBroad*(.28+.72*bgBright));
+    vec3 tinted=clamp(rimTint*1.18+.14,0.,1.);
+    vec3 specDay=mix(vec3(1.),tinted,.66*power*focusLight);
+    vec3 specNight=mix(vec3(.93,.966,1.),tinted,.68*power*focusLight);
+    float flare=edge*sat(hairline+cushion);
+    float pin=edge*specPin*polished*rimFade*(.26+.38*sceneHot)*(1.-A*.32);
     glassDay=glassDay*(1.-cut)+glow;
-    glassNight=glassNight*(1.-.78*cut)+glow*.946+power*.215*(material-soft)*peak((d-2.4)/6.3);
-    glassDay=mix(glassDay,vec3(1.),min(.91,flare));
-    glassNight=mix(glassNight,vec3(.93,.966,1.),min(.81,.88*flare));
+    glassNight=glassNight*(1.-.78*cut)+glow*.92+power*.16*(material-soft)*peak((d-2.2)/5.5);
+    glassDay=mix(glassDay,specDay,min(.94,flare))+specDay*pin;
+    glassNight=mix(glassNight,specNight,min(.88,.90*flare))+specNight*(pin*.88);
   }
   float mask=coverage(b.sd);
   day=vec4(mix(rawD,glassDay,mask),1.);

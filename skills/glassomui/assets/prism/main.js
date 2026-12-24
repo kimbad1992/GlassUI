@@ -231,7 +231,7 @@ function popupRect(){
 function setupPainter(){
   if(renderer||flat.matches||lost)return;
   try{
-    context=canvas.getContext('webgl2',{alpha:false,depth:false,stencil:false,antialias:false,desynchronized:true,powerPreference:'low-power'});
+    context=canvas.getContext('webgl2',{alpha:false,depth:false,stencil:false,antialias:false,desynchronized:true,powerPreference:'default'});
     if(context)renderer=glassGPU(canvas,context);
     else renderer=glassCPU(canvas);
   }catch(e){console.warn(e);lost=true;}
@@ -257,7 +257,7 @@ function paint(){
   if(renderer&&!lost&&!flat.matches){
     try{
       const s={img:model.img,t,arc,revision,popup,alpha:model.opacity/100,
-        split:contrast.matches||studyMode&&!model.separate?0:1,
+        split:contrast.matches||studyMode&&!model.separate?0:.5,
         study:studyMode,inspection,appearance:model.tab===2,more:+contrast.matches,
         depth:1,shine:.92,units,group:model.tab===1,enter:transitionLine?smooth(clamp((transitionLine.u-.7)/.30)):1};
       renderer.draw(g,s);
