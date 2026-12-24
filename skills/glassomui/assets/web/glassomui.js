@@ -1,4 +1,4 @@
-/** GlassomUI 3.0 | 실제 배경, 굴절 유리, 전경을 별도 레이어에서 합성한다.
+/** GlassomUI 3.1 | 실제 배경, 굴절 유리, 전경을 별도 레이어에서 합성한다.
  * 의존성과 네트워크 요청 없음. DOM이 준비된 뒤 GlassomUI.mount(root, options).
  * 공개 API와 적용 예시는 references/web.md 및 assets/demo/를 참조한다.
  */
@@ -9,7 +9,7 @@ let sequence = 0;
 const ns = 'http://www.w3.org/2000/svg';
 const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
 const smooth = x => x * x * (3 - 2 * x);
-const dispersion = .021;
+const dispersion = true;
 const paneSelector='[data-xg-pane],[data-xg-float]';
 const query='[data-xg-opacity],[data-xg-switch],[data-xg-tabs],[data-xg-float],[data-xg-pane]';
 const isPhoto=source=>source instanceof HTMLImageElement || source instanceof HTMLCanvasElement ||
@@ -123,58 +123,33 @@ function mount(root, config={}) {
 
   // 모든 입력은 중심 기준 CSS px. Canvas 2D와 SVG가 같은 광선과 반사광을 쓴다.
   // 매 픽셀마다 새 객체를 만들지 않도록 결과는 호출자가 한 번만 준비한다.
-  // 바탕은 화면 전체를 읽을 수 있고 조작부는 바로 아래의 합성 영역만 읽을 수 있다.
-  // shape 0 = 조작부, 1 = 넓은 유리판, -1 = 바깥의 빛을 모으는 구면.
-  function ray(out, u, v, ex, ey, len, width, height, r, bevel, depth, cap, accent, shape=0, profile, view=incidence(width,height,r)) {
-    out.shadow = out.shine = out.offset = out.f = out.spec = out.turn = out.nx = out.ny = out.sweep = 0;
+  // 조작부는 바로 아래의 합성 영역 안에서만 빛을 굽힌다.
+  function controlRay(out, u, v, ex, ey, len, width, height, r, bevel, depth, cap, accent, view) {
+    out.shadow = out.shine = 0;
     let sx = cap ? -.13 * u : 0, sy = cap ? -.13 * v : 0;
     if (len > r - bevel && len > 0) {
       const nx = ex / len, ny = ey / len;
-      // 직선 가장자리에서 법선 깊이가 같은 화소는 광로 길이와 감쇠가 같다.
-      // 접선, 반사 방향, 실제로 읽는 배경색은 각 화소의 위치에서 다시 구한다.
-      let f,offset,line,inner;
-      if(profile?.len===len){
-        ({f,offset,line,inner}=profile);
-      }else{
-        f = Math.min(1, 1 - (r - len) / bevel);
-        const s = f * f * (shape ? 2.32 - 1.32 * f : 1.50 - .50 * f), c = Math.sqrt(Math.max(0, 1 - s * s));
-        const st = s / 1.48, ct = Math.sqrt(1 - st * st);
-        offset = depth * (.565 + .435 * c) * (s * ct - c * st) / (c * ct + s * st);
-        const d = Math.max(0, r - len);
-        line = Math.exp(-d / .52);
-        inner = Math.exp(-Math.abs(d - 1.04) / 2.08);
-        if(profile){
-          profile.len=len;profile.f=f;profile.offset=offset;profile.line=line;profile.inner=inner;
-        }
-      }
+      const f=Math.min(1,1-(r-len)/bevel);
+      const s=f*f*(1.50-.50*f),c=Math.sqrt(Math.max(0,1-s*s));
+      const st=s/1.48,ct=Math.sqrt(1-st*st);
+      let offset=depth*(.565+.435*c)*(s*ct-c*st)/(c*ct+s*st);
+      const d=Math.max(0,r-len),line=Math.exp(-d/.52),inner=Math.exp(-Math.abs(d-1.04)/2.08);
       const ax=2*u/width, ay=2*v/height, along=-ny*ax+nx*ay;
-      let sweep = shape
-        ? along * (.32 - .12 * along * along) + (.24 + .29 * f) * nx * ny
-          + (ny * ny - nx * nx) * (-.015 - .34 * f * f * f)
-        : along * (.82 - .28 * along * along) + (.20 + .28 * f) * nx * ny
+      let sweep = along * (.82 - .28 * along * along) + (.20 + .28 * f) * nx * ny
           + (ny * ny - nx * nx) * (.22 - .40 * f);
       // 바깥 윤곽과 평면 사이의 둥근 어깨. 창의 중심을 바라보는 면과
       // 바깥쪽의 경로가 조금 다르다. 시간과 무작위 값은 사용하지 않는다.
       const shoulder=4*f*(1-f), cross=2*nx*ny;
       const tilt=nx*view.x+ny*view.y, skew=nx*view.y-ny*view.x;
-      const turn=shape<0 ? 1 : smooth(Math.min(1,1.38*along*along+cross*cross));
-      if(shape<0){
-        // 원은 바깥 풍경을 감아 들인다. 빛을 받는 쪽이 조금 더 두껍다.
-        offset*=.80*(1+(.10*cross-.29*tilt)*(.42+.58*shoulder));
-        sweep+=(.48*skew-.20*cross)*(.34+.66*shoulder);
-      }else{
-        // 넓은 판의 직선은 보존하고, 양 끝과 모서리로 갈수록 접선을 따라 모은다.
-        const {stretch,plate}=view;
-        const end=Math.max(0,stretch*(nx*nx-ny*ny));
-        const fold=turn*(.45+.55*shoulder);
-        offset*=1+shoulder*(.26*turn+.14*end-.21*turn*tilt-plate*(.52-.28*tilt));
-        sweep+=fold*(.54*skew-.62*along+.36*cross*stretch)+.21*end*shoulder
-          +plate*shoulder*(.54*skew+.34*along-.46*tilt);
-      }
-      out.offset=offset; out.f=f;
-      out.turn=turn;
-      out.nx=nx;out.ny=ny;out.sweep=sweep;
-      const ray = (shape < 0 ? -out.offset : out.offset) / Math.sqrt(1 + sweep * sweep);
+      const turn=smooth(Math.min(1,1.38*along*along+cross*cross));
+      const {stretch,plate}=view;
+      const end=Math.max(0,stretch*(nx*nx-ny*ny));
+      const fold=turn*(.45+.55*shoulder);
+      offset*=1+shoulder*(.26*turn+.14*end-.21*turn*tilt-plate*(.52-.28*tilt));
+      sweep+=fold*(.54*skew-.62*along+.36*cross*stretch)+.21*end*shoulder
+        +plate*shoulder*(.54*skew+.34*along-.46*tilt);
+
+      const ray = offset / Math.sqrt(1 + sweep * sweep);
       sx -= (nx - ny * sweep) * ray;
       sy -= (ny + nx * sweep) * ray;
       // Specular light is a separate transparent ring, above the user's tint.
@@ -184,7 +159,6 @@ function mount(root, config={}) {
       const gleam = clamp(.1 + spec * .92 + .26*smooth(clamp((-.15-ny)*2,0,1)), 0, 1);
       const shadow = line * (1 - gleam) * .37 + smooth(Math.min(1, f * 1.65)) * .045 * (1 - spec) + inner * (.038 + .057 * Math.max(ny, 0));
       const shine = Math.min(1, line * gleam + .099 * spec * f2 + .036 * (1 - ny) * f);
-      out.spec = spec;
       out.shine = accent ? Math.min(1,shine + Math.max(ny,0) * f2 * f2 * f2 * .21) : shine;
       out.shadow = shadow;
     }
@@ -228,8 +202,8 @@ function mount(root, config={}) {
           map.data[index+3]=255;
           continue;
         }
-        if (len <= r) ray(out, u, v, ex, ey, len, width, height, r, bevel, depth, cap, accent, 0, null, view);
-        else { out.x = out.y = out.shadow = out.shine = out.offset = out.f = out.spec = 0; }
+        if (len <= r) controlRay(out, u, v, ex, ey, len, width, height, r, bevel, depth, cap, accent, view);
+        else { out.x = out.y = out.shadow = out.shine = 0; }
         if (knob && len <= r) {
           // 얕은 비구면 렌즈. 유리 끝에서 변위와 기울기가 모두 0이 된다.
           const lens = peak(len / r);
@@ -355,7 +329,7 @@ function mount(root, config={}) {
         return;
       }
       // 떠 있는 판은 광선, 유백색, 반사까지 렌더러가 한 번에 그린다.
-      if (kind && renderer.accelerated && !el.parentElement.parentElement?.closest(paneSelector)) { el.setAttribute('data-xg-optics', ''); return; }
+      if (kind && !el.parentElement.parentElement?.closest(paneSelector)) { el.setAttribute('data-xg-optics', ''); return; }
       const cap = el.classList.contains('xg-lens');
       const style = getComputedStyle(el);
       const px = corner => parseFloat(corner) * (corner.endsWith('%') ? Math.min(w,h) / 100 : 1);
@@ -489,36 +463,6 @@ function mount(root, config={}) {
     }
   }
 
-  // 고정 메뉴와 대화상자의 가림판에는 같은 프레임의 같은 위치에 있는 배경만 그린다.
-  function paintBacking(layer,gen,surface,soft,w,h,x,y,width,height,veil) {
-    const field=panes.get(layer.nextElementSibling)?.field;
-    const key=[gen,x,y,width,height,veil,spectralPower,field?.key].join('/');
-    if(layer.dataset.at===key)return;
-    const W=field?.ratio?Math.round(width*field.ratio):Math.ceil(width*surface.width/w);
-    const H=field?.ratio?Math.round(height*field.ratio):Math.ceil(height*surface.height/h);
-    if(layer.width!==W)layer.width=W;
-    if(layer.height!==H)layer.height=H;
-    const g=layer.getContext('2d',{alpha:false,willReadFrequently:!native});
-    const draw=src=>g.drawImage(src,x*src.width/w,y*src.height/h,width*src.width/w,height*src.height/h,0,0,W,H);
-    draw(surface);
-    if(field?.id){
-      const sigma=parseFloat(haze)*field.ratio;
-      g.filter=(sigma?'blur('+sigma+'px) ':'')+'url(#'+field.id+')';
-      draw(surface);
-      g.filter='none';
-    }else if(field){
-      if(veil>0){
-        g.globalAlpha=smooth(Math.min(1,veil/.62));
-        draw(soft);
-        g.globalAlpha=1;
-      }
-      const out=g.getImageData(0,0,W,H);
-      distort(out,out.data.slice(),field,width,height,0,0,width,height,width,height,false,true);
-      g.putImageData(out,0,0);
-    }
-    layer.dataset.at=key;
-  }
-
   const tracks = new Set();
   let requested = 0;
   function requestPaint() {
@@ -554,7 +498,7 @@ function mount(root, config={}) {
       const x=(a.left-b.left)*source.width/b.width,y=(a.top-b.top)*source.height/b.height;
       const width=a.width*source.width/b.width,height=a.height*source.height/b.height;
       const css=getComputedStyle(el);
-      const finished=source===bg&&renderer.accelerated;
+      const finished=source===bg&&bg?.hasAttribute('data-xg-painted');
       const veil=source===bg&&!finished?parseFloat(css.getPropertyValue('--xg-veil')):0;
       const tint=finished?'':css.getPropertyValue('--xg-legibility').trim();
       const id=[frameKey,field.key,source.dataset.at,x,y,width,height,veil,spectralPower,tint].join('/');
@@ -917,6 +861,82 @@ const Wallpaper=(()=>{
 })();
 
 const renderer=(()=>{
+// The optical field of a slab extends beyond its corner radius. Only this
+// inset is guaranteed to be flat in both the old and new scroll positions.
+function prismBand(width,height,r) {
+  const short=Math.min(width,height)*.5;
+  // At d >= min(1.38 R, 76) the eased two-axis distance exceeds
+  // min(1.134 R, 62), even at the widest corner. Both slab profiles vanish.
+  const reach=r<.84*short?Math.min(76,1.38*Math.min(72,.67*short+.21*r)):0;
+  return Math.max(Math.min(.998*r,46),reach,Math.min(9.65,short));
+}
+function flatInset(width,height,r) {
+  const band=prismBand(width,height,r);
+  return band+Math.max(0,r-band)*(1-Math.SQRT1_2);
+}
+
+const ramp=(lo,hi,x)=>{
+  const t=Math.max(0,Math.min(1,(x-lo)/(hi-lo)));
+  return t*t*(3-2*t);
+};
+function paneField(w,h,r,view) {
+  const small=Math.min(w,h)/2;
+  const slab=1-ramp(.39,.84,r/small);
+  const R=Math.min(72,.67*small+.21*r);
+  return {w:w*.5,h:h*.5,r,view,slab,R,
+    disk:ramp(.81,1,r/small)*(1-ramp(.02,.84,Math.abs(w-h)/(2*small))),
+    depth:Math.max(.5,Math.min(34,.94*r)*(1-slab)+R*.706*slab)};
+}
+// Same three surfaces as prismRay in the fragment shader. No per-pixel
+// allocation, no dependence on the number of frames or the order of panes.
+function tracePane(out,field,b,a,nx,ny,d) {
+  const {w,h,r,slab,disk,R,view}=field,vx=view.x,vy=view.y;
+  const x=Math.max(-1,Math.min(1,b/w)),y=Math.max(-1,Math.min(1,a/h));
+  let dx=0,dy=0,slope=0,bend=0;
+  if(slab<1){
+    const f=Math.max(0,1-d/Math.max(.5,Math.min(.86*r,35)));
+    const p=Math.max(0,1-d/Math.max(.5,Math.min(.998*r,46)));
+    const roll=r*p*p*(2.33-1.33*p),end=nx*nx;
+    const tilt=nx*vx+ny*vy,skew=nx*vy-ny*vx,diag=2*nx*ny;
+    const lens=r*f*f*(.88+.12*f),z=nx*y-ny*x;
+    dx=-nx*(1.04+.08*tilt)*lens+roll*((1-.83*end)*(.36*x+.245*y+.23*vx)+.078*x);
+    dy=ny*(.685-.13*tilt)*lens+roll*((.22*nx*x+.16*vy)*(.38+.62*end)+.078*y);
+    slope=f;bend=ramp(0,1,1.38*z*z+diag*diag);
+    if(disk>0){
+      const q=Math.max(0,1-d/Math.max(.5,Math.min(.9*r,43))),shoulder=4*q*(1-q),t=q*q*(2.32-1.32*q);
+      const c=Math.sqrt(Math.max(0,1-t*t)),st=t/1.48,ct=Math.sqrt(1-st*st);
+      const sweep=(.48*skew-.2*diag)*(.34+.66*shoulder);
+      const offset=1.48*r*1.315789*(.565+.435*c)*(t*ct-c*st)/Math.max(.001,c*ct+t*st)
+        *(1+shoulder*bend*(.26-.21*tilt))*(-.84)*(1+(.10*diag-.29*tilt)*(.42+.58*shoulder))/Math.sqrt(1+sweep*sweep);
+      dx+=((nx-ny*sweep)*offset-dx)*disk;dy+=((ny+nx*sweep)*offset-dy)*disk;
+      slope+=(q-slope)*disk;bend+=(1-bend)*disk;
+    }
+  }
+  if(slab>0){
+    const ex=Math.max(0,w-Math.abs(b)),ey=Math.max(0,h-Math.abs(a)),X=x*(1-x*x),Y=y*(1-y*y);
+    const u=1-ex/Math.min(w*.945,R*(1.087+.1*y*x-.134*Y));
+    const v=1-ey/Math.min(h*.945,R*(1.02+.14*x*y+.19*X-.044*y));
+    const rx=.5*(u+Math.sqrt(u*u+.034)),ry=.5*(v+Math.sqrt(v*v+.034));
+    const length=Math.max(.0001,Math.sqrt(rx*rx+ry*ry));
+    let mx=Math.sign(b)*ramp(0,.175,Math.abs(x))*rx/length,my=Math.sign(a)*ramp(0,.175,Math.abs(y))*ry/length;
+    const curve=2*Math.abs(mx*my),near=Math.min(ex,ey);
+    const face=near+(d-near)*ramp(0,1,curve);
+    const dist=face+(Math.max(0,(1-length)*R)-face)*.48*(1-ramp(.55,1.06,length));
+    const p=Math.max(0,1-dist/Math.min(62,R*(.884+.18*x*y+.18*X)));
+    const f=Math.max(0,1-dist/Math.min(48,R*(.714+.14*x*y-.115*Y)));
+    const fall=p*p*(2.33-1.33*p),lens=R*f*f*(.88+.12*f);
+    mx*=1-.16*y*y;
+    const end=mx*mx,tilt=mx*vx+my*vy;
+    const moveX=-mx*(1.04+.08*tilt)*lens+R*fall*((1-.83*end)*(.36*x+.245*y+.23*vx+.115*X+.059*y*(1-2*x*x))+
+      .078*x+.36*Y*end+.084*curve*my+(1-fall)*(.205*Y*(.5-.64*x)+.108*vx));
+    const moveY=my*(.685-.13*tilt)*lens+R*fall*((.22*mx*x+.16*vy)*(.38+.62*end)+.078*y+.16*y*end-
+      .07*curve*mx+(1-fall)*.158*X*(.82+.3*y));
+    dx+=(moveX-dx)*slab;dy+=(moveY-dy)*slab;
+    slope+=(p-slope)*slab;bend+=(Math.min(1,curve+.58*end+.166*Math.abs(x))-bend)*slab;
+  }
+  out.x=dx;out.y=dy;out.slope=slope;out.turn=bend;
+}
+
 const RasterLens=(()=>{
  let scene,sharp,blurred,environment,out,pix,W,H,baseKey;
  function frame(raw,soft,ctx,key,under,light,partial=false){
@@ -936,164 +956,156 @@ const RasterLens=(()=>{
      pix.set(scene.subarray(start,start+4*(x2-x)),start);
    }
  }
- // 비스듬히 굴절된 가는 선이 계단처럼 꺾이지 않게 반경 안에서 네 점을 보간한다.
- function channel(x,y,c){
-   const ix=x|0,iy=y|0,fx=x-ix,fy=y-iy;
-   const tl=4*(iy*W+ix)+c,tr=ix===W-1?tl:tl+4,bl=iy===H-1?tl:tl+4*W;
-   return (sharp[tl]*(1-fx)+sharp[tr]*fx)*(1-fy)+(sharp[bl]*(1-fx)+sharp[bl+tr-tl]*fx)*fy;
+ const mid=[0,0,0],red=[0,0,0],blue=[0,0,0],mirror=[0,0,0],glow=[0,0,0],halo=[0,0,0];
+ const luma=c=>c[0]*.224+c[1]*.693+c[2]*.083;
+ function spectrum(target,src,x,y,dx,dy,scale){
+   sample(src,red,x+dx,y+dy);
+   sample(src,blue,x-dx*scale,y-dy*scale);
+   const base=luma(mid),lr=luma(red)-base,lb=luma(blue)-base;
+   let chroma=0;
+   for(let c=0;c<3;c++)chroma=Math.max(chroma,Math.abs(red[c]-mid[c]-lr),Math.abs(blue[c]-mid[c]-lb));
+   const bound=.205+.755*ramp(.024,.069,chroma);
+   const dr=Math.max(-.48,Math.min(.48,.74*(red[0]-mid[0])+.53*lr));
+   const db=Math.max(-.48,Math.min(.48,.74*(blue[2]-mid[2])+.53*lb));
+   const weight=ramp(.004,.087,Math.max(Math.abs(lr),Math.abs(lb)))*bound/Math.max(bound,Math.abs(dr-db));
+   target[0]=dr*weight;target[1]=0;target[2]=db*weight;
  }
- function smooth(v){
-   v=Math.min(1,Math.max(0,v));
-   return v*v*(3-2*v);
- }
- // 캔버스의 원본·흐린 배경 중 셰이더와 동일한 광원을 선형 보간한다.
- const near=[0,0,0],far=[0,0,0],front=[0,0,0],mid=[0,0,0],high=[0,0,0],low=[0,0,0];
- const left=[0,0,0],right=[0,0,0],outside=[0,0,0];
- const delta=(a,b)=>Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]),Math.abs(a[2]-b[2]));
- const luma=c=>c[0]*.23+c[1]*.64+c[2]*.13;
  function sample(src,out,x,y){
    x=Math.min(W-1,Math.max(0,x));y=Math.min(H-1,Math.max(0,y));
    const ix=x|0,iy=y|0,fx=x-ix,fy=y-iy;
-   const a=4*(iy*W+ix),b=ix===W-1?a:a+4,d=iy===H-1?a:a+4*W;
-   const e=d+b-a,tl=(1-fx)*(1-fy)/255,tr=fx*(1-fy)/255,bl=(1-fx)*fy/255,br=fx*fy/255;
-   out[0]=src[a]*tl+src[b]*tr+src[d]*bl+src[e]*br;
-   out[1]=src[a+1]*tl+src[b+1]*tr+src[d+1]*bl+src[e+1]*br;
-   out[2]=src[a+2]*tl+src[b+2]*tr+src[d+2]*bl+src[e+2]*br;
+   const a=4*(iy*W+ix),b=ix===W-1?a:a+4,d=iy===H-1?a:a+4*W,e=d+b-a;
+   const tl=(1-fx)*(1-fy)/255,tr=fx*(1-fy)/255,bl=(1-fx)*fy/255,br=fx*fy/255;
+   for(let i=0;i<3;i++)out[i]=src[a+i]*tl+src[b+i]*tr+src[d+i]*bl+src[e+i]*br;
  }
- function highlight(rgb,i,power,d,normal,radius,sx,sy,ratio,x,y,veil){
-   const src=environment;
-   // 경계의 바깥쪽을 한 번 더 읽는다. 맞은편의 밝은 면이 둥근 부분에
-   // 넓게 비치고, 직선으로 접어들며 가늘어진다. 같은 색에서는 사라진다.
-   const {nx,ny,sweep,turn,f}=normal;
-   const path=Math.min(radius*.90,36)*ratio*(.26+f*f*(.52+.42*turn));
-   sample(src,outside,x+(nx-ny*sweep)*path,y+(ny+nx*sweep)*path);
-   sample(src,mid,sx,sy);
-   const edge=delta(outside,mid), slope=Math.abs(luma(outside)-luma(mid));
-   const reflection=power*peak(d/Math.min(19,radius*.72))*(.28+.56*turn)
-     *smooth((edge-.025)/.22)*smooth((slope/Math.max(.003,edge)-.18)/.32);
-   // 반투명한 두꺼운 부분은 양쪽 환경의 색을 모은다. 두 환경광이
-   // 같거나 유리가 완전히 맑거나 불투명하면 이 두 번째 반사는 없다.
-   const crest=4*veil*(1-veil)*power*peak((d-3)/16)*smooth((edge-.025)/.28);
-   const facing=(.34+.25*turn)*crest*smooth(f/.35);
+ function transmit(rgb,opt,radius,d,ratio,power,x,y,u,v){
+   const len=Math.sqrt(opt.x*opt.x+opt.y*opt.y),denom=Math.max(.0001,len);
+   const ax=opt.x/denom,ay=opt.y/denom,along=v*ax-u*ay;
+   const span=Math.min(3.55,len*.111+.28*opt.slope)*ratio;
+   const dx=(ax-.36*along*ay)*span,dy=(ay+.36*along*ax)*span;
+   const sx=x-opt.x*ratio,sy=y-opt.y*ratio;
+   sample(sharp,mid,sx,sy);
+   spectrum(glow,sharp,sx,sy,dx*.91,dy*.91,1.073/.91);
+   const gain=power*(1-ramp(.35,18.6,d))*(1.03+.14*opt.turn);
+   rgb[0]+=glow[0]*gain;rgb[2]+=glow[2]*gain;
+   if(d>=9.65)return 0;
+   const path=Math.min(radius*.91,36)*(.26+opt.slope*opt.slope*(.49+.37*opt.turn))*ratio;
+   const ex=x+(ax-ay*along*.18)*path,ey=y+(ay+ax*along*.18)*path;
+   const scale=.56+.69*opt.slope,shift=1.63*opt.slope*ratio;
+   const base=luma(mid);
+   for(let c=0;c<3;c++)glow[c]+=mid[c];
+   sample(environment,mid,ex,ey);
+   spectrum(mirror,environment,ex,ey,ay*shift-dx*scale,-ax*shift-dy*scale,1);
+   const focus=ramp(.024,.38,Math.abs(luma(mid)-base));
+   const coat=peak((d-1.39)/8.25)*(.146+.32*opt.turn)*focus*power;
+   const at=4*(Math.min(H-1,Math.max(0,y))*W+Math.min(W-1,Math.max(0,x)));
+   const flare=power*peak((d-2.05)/7.4)*.25*focus*(.74+.38*opt.turn);
    for(let c=0;c<3;c++){
-     rgb[c]+=reflection*(255*outside[c]-rgb[c]);
-     rgb[c]+=facing*(255*Math.min(1,mid[c]*1.15+outside[c]*.19)-rgb[c]);
+     const env=mid[c]+.81*power*mirror[c];
+     rgb[c]+=coat*(env-rgb[c]);
+     halo[c]=flare*Math.max(0,.48*env+.71*glow[c]-.41*sharp[at+c]/255);
    }
-   if(d>=11.86)return;
-   const width=Math.max(6,Math.min(19,radius*.39))*(.37+.63*normal.f)*(1+.55*normal.turn)*ratio/Math.max(.001,normal.offset);
-   // ray()가 반환하는 이동량은 셰이더의 -ray다.
-   const dx=normal.x*width,dy=normal.y*width;
-   sample(src,near,sx-dx,sy-dy);
-   sample(src,far,sx+dx,sy+dy);
-   // 배경의 선과 광선이 나란해질 때에는 곡면의 폭 안에서 좌우 빛도 모인다.
-   sample(src,left,sx+dy*.73,sy-dx*.73);
-   sample(src,right,sx-dy*.73,sy+dx*.73);
-   const side=.68*smooth((Math.max(delta(left,mid),delta(right,mid))-Math.max(delta(near,mid),delta(far,mid)))/.20);
-   let span=0;
-   for(let c=0;c<3;c++){
-     near[c]+=(left[c]-near[c])*side;
-     far[c]+=(right[c]-far[c])*side;
-     front[c]=src[i+c]/255;
-     high[c]=Math.max(front[c],mid[c],near[c],far[c]);
-     low[c]=Math.min(front[c],mid[c],near[c],far[c]);
-     span=Math.max(span,high[c]-low[c]);
-   }
-   const strength=smooth((span-.006)/.132);
-   const chroma=smooth((Math.max(mid[0],mid[1],mid[2])-Math.min(mid[0],mid[1],mid[2])-.04)/.22);
-   // 명도 차이가 작은 두 원색이 만날 때 새 색이 경계 위치를 바꾸지 않게 한다.
-   const lm=luma(mid),ln=luma(near),lf=luma(far),lp=luma(front);
-   const flux=(Math.max(ln,lf,lm,lp)-Math.min(ln,lf,lm,lp))/Math.max(.003,span);
-   const transmittance=.12+.88*smooth((flux-.1)/.40);
-   const gain=power*strength*(.16+.84*chroma)*transmittance;
-   const band=peak((d-1.97)/3.93)*gain*.92;
-   const focus=Math.min(1,Math.max(0,(lm-.5*(ln+lf))*4));
-   const pool=peak((d-2.12)/9.7);
-   const caustic=power*pool*(.26+.39*normal.turn)*smooth((Math.abs(ln-lf)-.035)/.32);
-   const glare=gain*peak((d-.68)/1.42)*(.14+.5*focus);
-   const white=power*normal.spec*(.38+.48*luma(high))*(.71+.29*strength)
-     *(.84*peak((d-.80)/1.35)+.16*peak((d-1.32)/6))
-     +crest*normal.spec*(.55*peak((d-.82)/1.39)+.20*peak((d-2.2)/7.8));
-   for(let c=0;c<3;c++){
-     const split=c===0?far[0]-mid[0]+.90*(lf-lm):c===2?near[2]-mid[2]+.90*(ln-lm):0;
-     const light=mid[c]+.59*(mid[c]-.46*low[c])+2.20*split;
-     let v=rgb[c]/255;
-     v+=band*(Math.max(.74*v,Math.min(1,light))-v);
-     const ridge=Math.max(0,mid[c]-.5*(near[c]+far[c]));
-     const energy=pool*(gain*(.70*Math.max(0,mid[c]-front[c])+1.72*ridge)+chroma*power*focus*.42*mid[c]*transmittance)
-       +caustic*Math.max(0,(ln>lf?near[c]:far[c])-mid[c]);
-     v+=(1-v)*energy/(.64+energy);
-     rgb[c]=255*(1-(1-v)*(1-glare)*Math.max(0,1-white));
-   }
+   return power*focus*(.18+.22*opt.turn);
  }
- function tile(r,radius,ratio,veil,power,clip){
+ // A floating layer has its own destination. Its rays still read the complete
+ // scene, including the pixels outside the layer, just like the GPU path.
+ function panel({layer,x,y,width,height,rad,open,rail},key,tint,ratio,veil,power){
+   const cols=Math.max(1,Math.round(width*ratio)),rows=Math.max(1,Math.round(height*ratio));
+   if(layer.width!==cols)layer.width=cols;
+   if(layer.height!==rows)layer.height=rows;
+   const g=layer.getContext('2d',{alpha:false}),image=g.createImageData(cols,rows);
+   const left=Math.round(x*ratio),top=Math.round(y*ratio);
+   const ext=rad+110;
+   const box={left:left/ratio,top:top/ratio-open[0]*ext,width,height:height+(open[0]+open[1])*ext};
+   const dst={image,left,top,x:x+width*.5,y:y+height*.5,rail,tint};
+   tile(box,rad,ratio,veil,power,null,dst);
+   g.putImageData(image,0,0);
+   layer.dataset.at=key;
+   assign(layer,'data-xg-painted','');
+ }
+ function tile(r,radius,ratio,veil,power,clip,dst){
    const x0=r.left*ratio,y0=r.top*ratio,wide=r.width*ratio,tall=r.height*ratio;
-   const x1=Math.max(clip?.x??0,Math.floor(x0)-1),x2=Math.min(clip?.x2??W,Math.ceil(x0+wide)+1);
-   const y1=Math.max(clip?.y??0,Math.floor(y0)-1),y2=Math.min(clip?.y2??H,Math.ceil(y0+tall)+1);
+   const x1=dst?dst.left:Math.max(clip?.x??0,Math.floor(x0)-1);
+   const x2=dst?x1+dst.image.width:Math.min(clip?.x2??W,Math.ceil(x0+wide)+1);
+   const y1=dst?dst.top:Math.max(clip?.y??0,Math.floor(y0)-1);
+   const y2=dst?y1+dst.image.height:Math.min(clip?.y2??H,Math.ceil(y0+tall)+1);
    const cx=x0+wide/2,cy=y0+tall/2,rad=radius*ratio;
-   // 곡면은 전체 반경에 걸쳐 휜다. 분산광을 더하는 좁은 경계와 분리한다.
-   const bevel=Math.min(.90*rad,43*ratio),depth=1.48*rad*100/76;
-   const disk=Math.max(r.width,r.height)-2*radius<1;
-   const view=incidence(r.width,r.height,radius,2*cx/W-1,2*cy/H-1);
+   const band=prismBand(r.width,r.height,radius)*ratio;
+   const view=incidence(r.width,r.height,radius,2*(dst?dst.x*ratio:cx)/W-1,2*(dst?dst.y*ratio:cy)/H-1);
+   const output=dst?dst.image.data:pix,alpha=dst?.rail?0:veil,shade=dst&&!dst.rail?dst.tint[3]:0;
+   const field=paneField(r.width,r.height,radius,view);
    const edgeX=wide*.5-rad,edgeY=tall*.5-rad,opt={};
-   const mist=smooth(veil/.62),milk=[251,251,254];
-   const clear=(1-mist)*(1-veil),soft=mist*(1-veil);
-   const rgb=[0,0,0],row={},columns=[];
-   const flatL=Math.max(x1,Math.ceil(x0+rad)),flatR=Math.min(x2,Math.floor(x0+wide-rad));
-   const left=disk?0:Math.max(0,x0),top=disk?0:Math.max(0,y0);
-   const right=disk?W-1:Math.min(W-1,x0+wide-1),bottom=disk?H-1:Math.min(H-1,y0+tall-1);
+   const mist=ramp(0,.62,veil),milk=[251,251,254],rgb=[0,0,0],soft=[0,0,0];
+   const clear=(1-mist)*(1-veil),haze=mist*(1-veil);
+   const inset=flatInset(r.width,r.height,radius)*ratio;
+   const flatL=Math.max(x1,Math.ceil(x0+inset)),flatR=Math.min(x2,Math.floor(x0+wide-inset));
    for(let y=y1;y<y2;y++){
      const oy=y+.5-cy,dy=Math.abs(oy)-edgeY,vd=Math.max(0,dy);
-     let dest=(y*W+x1)*4;
+     let dest=dst?(y-y1)*(x2-x1)*4:(y*W+x1)*4;
      for(let x=x1;x<x2;x++,dest+=4){
-       if(x===flatL&&x<flatR&&dy<=rad-bevel){
+       if(!dst&&x===flatL&&x<flatR&&Math.abs(oy)<=tall*.5-inset){
          const end=dest+4*(flatR-x);
          if(veil||sharp!==scene)for(let i=dest;i<end;i+=4){
-           pix[i]=sharp[i]*clear+blurred[i]*soft+251*veil;
-           pix[i+1]=sharp[i+1]*clear+blurred[i+1]*soft+251*veil;
-           pix[i+2]=sharp[i+2]*clear+blurred[i+2]*soft+254*veil;
+           pix[i]=sharp[i]*clear+blurred[i]*haze+251*veil;
+           pix[i+1]=sharp[i+1]*clear+blurred[i+1]*haze+251*veil;
+           pix[i+2]=sharp[i+2]*clear+blurred[i+2]*haze+254*veil;
          }
          x=flatR-1;dest=end-4;continue;
        }
        const ox=x+.5-cx,dx=Math.abs(ox)-edgeX,hd=Math.max(0,dx);
-       const n=hd&&vd?Math.sqrt(hd*hd+vd*vd):hd+vd,d=rad-n-Math.min(0,Math.max(dx,dy));
-       if(d<=-.86)continue;
-       if(d>=bevel){
-         if(veil||sharp!==scene)for(let c=0;c<3;c++)pix[dest+c]=sharp[dest+c]*clear+blurred[dest+c]*soft+milk[c]*veil;
+       const n=hd&&vd?Math.sqrt(hd*hd+vd*vd):hd+vd,edge=rad-n-Math.min(0,Math.max(dx,dy));
+       if(dst){
+         const ix=Math.max(0,Math.min(W-1,x)),iy=Math.max(0,Math.min(H-1,y)),k=4*(iy*W+ix);
+         output[dest+3]=255;
+         if(edge>=band){
+           for(let c=0;c<3;c++){
+             const background=sharp[k+c]+(blurred[k+c]-sharp[k+c])*mist;
+             const glass=background+(milk[c]-background)*alpha;
+             output[dest+c]=glass*(1-shade)+dst.tint[c]*255*shade;
+           }
+           continue;
+         }
+         if(edge<.86)for(let c=0;c<3;c++)output[dest+c]=scene[k+c];
+       }
+       if(edge<=-.86)continue;
+       if(edge>=band){
+         if(veil||sharp!==scene)for(let c=0;c<3;c++)pix[dest+c]=sharp[dest+c]*clear+blurred[dest+c]*haze+milk[c]*veil;
          continue;
        }
-       const profile=hd===0?row:vd===0?(columns[x-x1]??={}):null;
-       ray(opt,ox/ratio,oy/ratio,Math.sign(ox)*hd/ratio,Math.sign(oy)*vd/ratio,n/ratio,
-         r.width,r.height,radius,bevel/ratio,depth/ratio,false,false,disk?-1:1,profile,view);
-       const sx=Math.min(right,Math.max(left,x+opt.x*ratio)),sy=Math.min(bottom,Math.max(top,y+opt.y*ratio));
-       const ix=sx|0,iy=sy|0,fx=sx-ix,fy=sy-iy;
-       const tl=4*(iy*W+ix),tr=ix===W-1?tl:tl+4,bl=iy===H-1?tl:tl+4*W,br=bl+tr-tl;
-       const a0=(1-fy)*(1-fx),a1=(1-fy)*fx,a2=fy*(1-fx),a3=fy*fx;
-       const t=Math.min(1,.5+d/1.72),coverage=t*t*(3-2*t);
-       const gain=(1-opt.shadow)*(1-opt.shine);
-       const transmitted=scene!==sharp ? .65*smooth((opt.f-.16)/.72) : 0;
-       const split=power && clear && opt.offset>.4 ? Math.min(dispersion,1/opt.offset) : 0;
-       for(let c=0;c<3;c++){
-         let color=sharp[tl+c]*a0+sharp[tr+c]*a1+sharp[bl+c]*a2+sharp[br+c]*a3;
-         if(split && c!==1){
-           const scale=ratio*(1+(1-c)*split);
-           const side=channel(Math.min(right,Math.max(left,x+opt.x*scale)),
-             Math.min(bottom,Math.max(top,y+opt.y*scale)),c);
-           color+=Math.max(-.064*255,Math.min(.064*255,side-color));
-         }
-         const haze=blurred[tl+c]*a0+blurred[tr+c]*a1+blurred[bl+c]*a2+blurred[br+c]*a3;
-         let light=color*clear+haze*soft;
-         if(transmitted){
-           const original=scene[tl+c]*a0+scene[tr+c]*a1+scene[bl+c]*a2+scene[br+c]*a3;
-           light+=transmitted*(original*(1-veil)-light);
-         }
-         rgb[c]=(light+milk[c]*veil)*gain+255*opt.shine;
+       const nx=n?Math.sign(ox)*hd/n:0,ny=n?Math.sign(oy)*vd/n:0;
+       const d=Math.max(0,edge/ratio),u=2*ox/wide,v=2*oy/tall;
+       tracePane(opt,field,ox/ratio,oy/ratio,nx,ny,d);
+       const sx=x-opt.x*ratio,sy=y-opt.y*ratio;
+       const fog=mist*ramp(.16,field.depth,d);
+       sample(sharp,rgb,sx,sy);
+       if(fog>0){
+         sample(blurred,soft,sx,sy);
+         for(let c=0;c<3;c++)rgb[c]+=fog*(soft[c]-rgb[c]);
        }
-       if(power&&d<19*ratio)highlight(rgb,dest,power,Math.max(0,d)/ratio,opt,radius,sx,sy,ratio,x,y,veil);
-       for(let c=0;c<3;c++)pix[dest+c]+=coverage*(rgb[c]-pix[dest+c]);
+       if(scene!==sharp&&opt.slope>.16){
+         sample(scene,soft,sx,sy);
+         const intensity=.65*ramp(.16,.88,opt.slope);
+         for(let c=0;c<3;c++)rgb[c]+=intensity*(soft[c]-rgb[c]);
+       }
+       const finish=power&&d<18.6?transmit(rgb,opt,radius,d,ratio,power,x,y,u,v):0;
+       let cut=0,shine=0;
+       if(d<4){
+         const spec=Math.min(1,Math.abs(nx*view.lx+ny*view.ly+(v*nx-u*ny)*.28))**7;
+         const contact=(d-1.14)/Math.max(.62/ratio,.76),line=(d-.46)/Math.max(.62/ratio,.46);
+         const beam=Math.min(1,.095+.154*Math.max(0,-ny)+.45*spec+finish);
+         cut=(.05+.087*Math.max(0,ny))*Math.exp(-contact*contact);
+         shine=.92*Math.exp(-line*line)*beam;
+       }
+       const coverage=ramp(-.86,.86,edge);
+       for(let c=0;c<3;c++){
+         const light=power&&d<9.65?halo[c]:0;
+         const coat=255*rgb[c]*(1-alpha)+milk[c]*alpha;
+         const channel=((shade?coat+(255*dst.tint[c]-coat)*shade:coat)+255*light)*(1-cut);
+         output[dest+c]+=coverage*(channel*(1-shine)+255*shine-output[dest+c]);
+       }
      }
    }
  }
- return {frame,tile,restore,paint:(ctx,x=0,width=W,height=H)=>ctx.putImageData(out,-x,0,x,0,width,height)};
+ return {frame,tile,panel,restore,paint:(ctx,x=0,width=W,height=H)=>ctx.putImageData(out,-x,0,x,0,width,height)};
 })();
 
 // 배경은 화면에 고정되어 있다. 이전과 현재 위치 모두 유리의 평평한
@@ -1118,8 +1130,9 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
    if(r.top===a.top)continue;
    const left=Math.floor(r.left*sx)-2,right=Math.ceil(r.right*sx)+2;
    const top=Math.floor(Math.min(a.top,r.top)*sy)-2,bottom=Math.ceil(Math.max(a.bottom,r.bottom)*sy)+2;
-   const l=Math.ceil((r.left+rad)*sx)+2,t=Math.ceil((Math.max(a.top,r.top)+rad)*sy)+2;
-   const b=Math.floor((Math.min(a.bottom,r.bottom)-rad)*sy)-2,q=Math.floor((r.right-rad)*sx)-2;
+   const inset=flatInset(r.width,r.height,rad);
+   const l=Math.ceil((r.left+inset)*sx)+2,t=Math.ceil((Math.max(a.top,r.top)+inset)*sy)+2;
+   const b=Math.floor((Math.min(a.bottom,r.bottom)-inset)*sy)-2,q=Math.floor((r.right-inset)*sx)-2;
    if(l>=q||t>=b){add(left,top,right,bottom);continue}
    add(left,top,right,t);add(left,b,right,bottom);
    add(left,t,l,b);add(q,t,right,b);
@@ -1138,16 +1151,23 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
      else clips.push(last={x:a.x,x2:a.x2,y,y2});
    }
  }
- return clips;
+ // 같은 폭으로 맞닿은 띠는 한 번에 그린다. 사이에 비어 있는 부분이나
+ // 겹치는 화소를 추가하지 않아 반투명한 모서리도 한 번씩만 칠해진다.
+ const merged=[],bottoms=new Map();
+ for(const part of clips){
+   const id=part.x*w+part.x2;
+   const above=bottoms.get(id);
+   if(above?.y2===part.y)above.y2=part.y2;
+   else {merged.push(part);bottoms.set(id,part)}
+ }
+ return merged;
 }
 
  let surface,soft,backdrop,radiance;
  let w=1,h=1,res=1,gl=null,base,loc,gen='',ctx2;
  let previous,texel=1;
  const vert=`#version 300 es
- out vec2 px;
  flat out vec2 view,lightDir;
- flat out float stretch,plate;
  uniform vec4 rect;
  uniform vec2 size;
  uniform vec4 frame;
@@ -1161,28 +1181,27 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
    vec2 unit=vec2((ring ? corner==1 || corner==2 : corner%2==1) ? 1. : 0.,
                   corner>=2 ? 1. : 0.);
    float pad=radius>0. && (!ring || i%2==0) ? -pixel : inset;
-   px=rect.xy+unit*rect.zw+(1.-2.*unit)*pad;
+   vec2 px=rect.xy+unit*rect.zw+(1.-2.*unit)*pad;
    // 판 안에서 변하지 않는 값은 모서리에서만 계산한다.
-   // 도크는 어디에 놓여도 제 중심을 기준으로 빛을 받는다.
-   view=dock>0. ? vec2(0.) : (2.*rect.xy+rect.zw)/size-1.;
+   view=(2.*rect.xy+rect.zw)/size-1.;
    view*=inversesqrt(1.+dot(view,view));
    float angle=dot(view,vec2(.32,-.18));
    lightDir=vec2(.56-.83*angle,.83+.56*angle)*inversesqrt(1.+angle*angle);
-   stretch=(rect.z-rect.w)/(rect.z+rect.w);
-   plate=1.-2.*radius/min(rect.z,rect.w);
    gl_Position=vec4((px-frame.xy)/frame.zw*vec2(2.,-2.)+vec2(-1.,1.),0.,1.);
  }`;
  // 평면은 광선 셰이더와 분리해 모바일 GPU에서도 큰 판 전체에
  // 가장자리 조명 계산용 레지스터와 텍스처를 할당하지 않게 한다.
  const flat=`#version 300 es
  precision highp float;
- in vec2 px;
+ uniform vec4 frame;
+ uniform vec3 grid;
  out vec4 outCol;
  uniform vec2 size;
  uniform sampler2D photo,soft,bg;
  uniform float radius,veil;
  uniform vec4 tint;
  void main(){
+   vec2 px=frame.xy+vec2(gl_FragCoord.x,grid.z-gl_FragCoord.y)*grid.xy;
    vec2 uv=px/size;
    if(radius<0.){outCol=texture(bg,uv);return;}
    vec3 center=mix(textureLod(photo,uv,0.).rgb,textureLod(soft,uv,0.).rgb,smoothstep(0.,.62,veil));
@@ -1190,9 +1209,9 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
  }`;
  const frag=`#version 300 es
  precision highp float;
- in vec2 px;
+ uniform vec4 frame;
+ uniform vec3 grid;
  flat in vec2 view,lightDir;
- flat in float stretch,plate;
  out vec4 outCol;
  uniform vec4 rect;
  uniform vec2 size;
@@ -1200,15 +1219,76 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
  uniform float radius,pixel,veil,power,restoreLight,dock;
  uniform vec4 tint;
  uniform vec2 open;
- const vec3 LUMA=vec3(.23,.64,.13);
- const float spread=${dispersion.toFixed(3)};
- float peak(float x) {
+ const vec3 LUMA=vec3(.224,.693,.083);
+ float peak(float x){
    float t=max(0.,1.-x*x);
    return t*t;
  }
- vec2 sourceAt(vec2 p){
-   if(dock==0. && max(rect.z,rect.w)-2.*radius<1.)return (rect.xy+p)/size;
-   return (rect.xy+clamp(p,vec2(.5*pixel),rect.zw-.5*pixel))/size;
+ // GlassomUI Prism. The silhouette clips the glass, not the optical field.
+ // xy = displacement in logical pixels, z = slope, w = shoulder curvature.
+ vec4 prismRay(vec2 a, vec2 h, vec2 n, float d, float r, vec2 eye) {
+     float halfShort=min(h.x,h.y);
+     float ratio=r/halfShort;
+     float slab=1.-smoothstep(.39,.84,ratio);
+     vec2 v=clamp(a/h,vec2(-1.),vec2(1.));
+     float x=v.x,y=v.y;
+     vec4 path=vec4(0.);
+     if(slab<1.){
+         float disk=smoothstep(.81,1.,ratio)*(1.-smoothstep(.02,.84,abs(h.x-h.y)/halfShort));
+         float f=max(0.,1.-d/max(.5,min(.86*r,35.)));
+         float p=max(0.,1.-d/max(.5,min(.998*r,46.)));
+         float fall=r*p*p*(2.33-1.33*p);
+         float lens=r*f*f*(.88+.12*f);
+         float tilt=dot(n,eye),endRoll=n.x*n.x;
+         float skew=.36*x+.245*y+.23*eye.x;
+         vec2 barrel=vec2(-n.x*(1.04+.08*tilt),n.y*(.685-.13*tilt))*lens;
+         barrel.x+=fall*(1.-.83*endRoll)*skew;
+         barrel.y+=fall*(.22*n.x*x+.16*eye.y)*(.38+.62*endRoll);
+         barrel+=fall*.078*v;
+         vec2 tangent=vec2(-n.y,n.x);
+         float z=dot(v,tangent),diagonal=2.*n.x*n.y;
+         float turn=smoothstep(0.,1.,1.38*z*z+diagonal*diagonal);
+         path=vec4(barrel,f,turn);
+         if(disk>0.){
+             float q=max(0.,1.-d/max(.5,min(.90*r,43.)));
+             float t=q*q*(2.32-1.32*q),shoulder=4.*q*(1.-q);
+             float c=sqrt(max(0.,1.-t*t)),st=t/1.48,ct=sqrt(1.-st*st);
+             float size=1.48*r*1.315789*(.565+.435*c)*(t*ct-c*st)/max(.001,c*ct+t*st);
+             size*=1.+shoulder*turn*(.26-.21*tilt);
+             size*=-.84*(1.+(.10*diagonal-.29*tilt)*(.42+.58*shoulder));
+             float sweep=(.48*dot(tangent,eye)-.20*diagonal)*(.34+.66*shoulder);
+             vec2 sphere=(n+tangent*sweep)*(size*inversesqrt(1.+sweep*sweep));
+             path=mix(path,vec4(sphere,q,1.),disk);
+         }
+     }
+     if(slab>0.){
+         vec2 e=max(vec2(0.),h-abs(a));
+         float R=min(72.,.67*halfShort+.21*r);
+         float X=x*(1.-x*x),Y=y*(1.-y*y);
+         vec2 axis=R*vec2(1.087+.10*x*y-.134*Y,1.02+.14*x*y+.19*X-.044*y);
+         vec2 u=1.-e/min(h*.945,axis);
+         vec2 rim=.5*(u+sqrt(u*u+.034));
+         float len=length(rim);
+         vec2 m=sign(a)*smoothstep(vec2(0.),vec2(.175),abs(v))*rim/max(.0001,len);
+         float turn=2.*abs(m.x*m.y);
+         float face=mix(min(e.x,e.y),d,smoothstep(0.,1.,turn));
+         float dist=mix(face,max(0.,(1.-len)*R),.48*(1.-smoothstep(.55,1.06,len)));
+         float p=max(0.,1.-dist/min(62.,R*(.884+.18*x*y+.18*X)));
+         float f=max(0.,1.-dist/min(48.,R*(.714+.14*x*y-.115*Y)));
+         float fall=p*p*(2.33-1.33*p);
+         float lens=R*f*f*(.88+.12*f);
+         m.x*=1.-.16*y*y;
+         float tilt=dot(m,eye),endRoll=m.x*m.x;
+         float skew=.36*x+.245*y+.23*eye.x;
+         vec2 bend=vec2(-m.x*(1.04+.08*tilt),m.y*(.685-.13*tilt))*lens;
+         bend.x+=R*fall*(1.-.83*endRoll)*(skew+.115*X+.059*y*(1.-2.*x*x));
+         bend.y+=R*fall*(.22*m.x*x+.16*eye.y)*(.38+.62*endRoll);
+         bend+=R*fall*.078*v;
+         bend+=R*fall*vec2(.36*Y*endRoll+.084*turn*m.y,.16*y*endRoll-.07*turn*m.x);
+         bend+=R*fall*(1.-fall)*vec2(.205*Y*(.5-.64*x)+.108*eye.x,.158*X*(.82+.30*y));
+         path=mix(path,vec4(bend,p,min(1.,turn+.58*endRoll+.166*abs(x))),slab);
+     }
+     return path;
  }
  // 확대되는 곡면에서 두 화소 사이가 뭉개지지 않게 이웃 네 줄을 다섯 번의 읽기로 잇는다.
  vec3 fine(vec2 uv){
@@ -1222,138 +1302,101 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
      +vec4(textureLod(photo,vec2(mid.x,high.y),0.).rgb,1.)*m.x*d.y;
    return clamp(sum.rgb/sum.a,0.,1.);
  }
+ // Read all three channels in the scene's coordinate system. Uniform light
+ // yields zero separation, even at a corner where the displacement is large.
+ vec3 spectrum(vec3 center, vec3 red, vec3 blue) {
+   vec3 dr=red-center,db=blue-center;
+   vec2 d=vec2(dot(dr,LUMA),dot(db,LUMA));
+   vec3 diff=clamp(vec3(dr.r,0.,db.b)*.74+vec3(d.x,0.,d.y)*.53,vec3(-.48),vec3(.48));
+   // A neutral line can cross a tinted sheet. Limit only the extra
+   // red/blue separation where the two colour changes are nearly gray.
+   vec3 chroma=max(abs(dr-d.x),abs(db-d.y));
+   float bound=mix(.205,.96,smoothstep(.024,.069,max(chroma.x,max(chroma.y,chroma.z))));
+   float span=abs(diff.r-diff.b);
+   return diff*(bound/max(span,bound))*smoothstep(.004,.087,max(abs(d.x),abs(d.y)));
+ }
  void main(){
-   // GlassomUI glass.frag의 광선과 반사. 좌표는 화면의 왼쪽 위부터 CSS px다.
+   vec2 px=frame.xy+vec2(gl_FragCoord.x,grid.z-gl_FragCoord.y)*grid.xy;
    vec2 halfSize=rect.zw*.5;
    vec2 a=px-rect.xy-halfSize;
-   // 화면 끝에 붙은 시트는 열린 방향으로 계속 이어진다.
+   // Continue a bottom sheet past its open edge. Neither the underlying
+   // plate nor its polish may introduce a seam at that edge.
+   vec2 ext=vec2(0.,(.5*(open.x+open.y))*(radius+110.));
+   a.y+=(open.x-open.y)*ext.y;
+   halfSize+=ext;
    vec2 core=halfSize-radius;
-   vec2 edge=a-clamp(a,-core-vec2(0.,radius*open.x),core+vec2(0.,radius*open.y));
+   vec2 edge=a-clamp(a,-core,core);
    float len=length(edge);
    vec2 n=edge/max(.001,len);
    float sd=len+min(max(abs(a.x)-core.x,abs(a.y)-core.y),0.)-radius;
+   float d=max(0.,-sd);
+   vec4 optic=prismRay(a,halfSize,n,d,radius,view);
+   vec2 ray=optic.xy;
+   float slope=optic.z,turn=optic.w;
+   vec2 uv=(px-ray)/size;
+   // Keep the full resolution of the photo. Take two extra samples only
+   // when the footprint is long enough to cover multiple window frames.
+   vec2 dx=dFdx(uv),dy=dFdy(uv);
    if(sd>=.86*pixel)discard;
    float coverage=1.-smoothstep(-.86*pixel,.86*pixel,sd);
-   float d=max(0.,-sd);
-   bool plain=dock==0.;
-   float bevel=plain?min(.90*radius,43.):min(.80*radius,28.);
-   bool disk=plain && max(rect.z,rect.w)-2.*radius<1.;
-   float f=clamp(1.-d/max(.5,bevel),0.,1.);
-   float s=f*f*(plain?2.32-1.32*f:1.50-.50*f);
-   float c=sqrt(max(0.,1.-s*s));
-   float st=s/1.48;
-   float ct=sqrt(1.-st*st);
-   float depth=1.48*radius*100./76.;
-   float offset=depth*(.565+.435*c)*(s*ct-c*st)/max(.001,c*ct+s*st);
-   vec2 tangent=vec2(-n.y,n.x);
-   float along=dot(a/halfSize,tangent);
-   float sweep=plain
-     ? along*(.32-.12*along*along)+(.24+.29*f)*n.x*n.y+(n.y*n.y-n.x*n.x)*(-.015-.34*f*f*f)
-     : along*(.82-.28*along*along)+(.20+.28*f)*n.x*n.y+(n.y*n.y-n.x*n.x)*(.22-.40*f);
-   // 같은 위치의 배경은 항상 같은 곳으로 굽힌다. 화면 중심에 대한
-   // 입사 방향은 한 판 안에서 일정하고, 접선은 곡면을 따라 변한다.
-   float tilt=dot(n,view), skew=dot(tangent,view);
-   float shoulder=4.*f*(1.-f), diagonal=2.*n.x*n.y;
-   float turn=disk?1.:smoothstep(0.,1.,1.38*along*along+diagonal*diagonal);
-   if(disk){
-     offset*=.80*(1.+(.10*diagonal-.29*tilt)*(.42+.58*shoulder));
-     sweep+=(.48*skew-.20*diagonal)*(.34+.66*shoulder);
-   }else{
-     float end=max(0.,stretch*(n.x*n.x-n.y*n.y));
-     float fold=turn*(.45+.55*shoulder);
-     offset*=1.+shoulder*(.26*turn+.14*end-.21*turn*tilt-plate*(.52-.28*tilt));
-     sweep+=fold*(.54*skew-.62*along+.36*diagonal*stretch)+.21*end*shoulder
-       +plate*shoulder*(.54*skew+.34*along-.46*tilt);
-   }
-   vec2 ray=(n+tangent*sweep)*inversesqrt(1.+sweep*sweep)*(disk?-offset:offset);
-   vec2 p=halfSize+a-ray, uv=sourceAt(p);
-   vec3 sharp=texture(photo,uv,-.7).rgb;
-   // 세 광선은 같은 밉맵을 쓴다. 이동 폭은 한쪽당 CSS 1px 이내,
-   // 색 변화는 16/255 안팎으로 제한해 흑백 사진의 가는 선을 보호한다.
-   vec2 dx=dFdx(uv)*exp2(-.7),dy=dFdy(uv)*exp2(-.7);
-   // 한 출력 화소가 원본 한 화소보다 넓게 읽는 곳은 밉맵과 비등방 필터에 맡긴다.
    vec2 texels=vec2(textureSize(photo,0));
-   float reach=max(length(dFdx(uv)*texels),length(dFdy(uv)*texels));
-   vec3 detail=veil<.62 && reach<1.8 ? (fine(uv)-sharp)*(1.-smoothstep(1.2,1.8,reach)) : vec3(0.);
-   if(spread>0. && power>0. && offset>.4 && veil<.62){
-     vec2 shift=ray*(plain?min(spread,1./offset):min(.22,3.2/max(.01,depth*.625)));
-     vec2 sides=vec2(textureGrad(photo,sourceAt(p-shift),dx,dy).r,
-                     textureGrad(photo,sourceAt(p+shift),dx,dy).b);
-     if(plain)sharp.rb+=clamp(sides-sharp.rb,-.064,.064);
-     else sharp.rb=mix(sharp.rb,sides,power*.804*peak((d-1.65)/4.1));
+   float xx=dot(dx*texels,dx*texels),yy=dot(dy*texels,dy*texels);
+   float reach=max(xx,yy);
+   vec2 major=xx>yy?dx:dy;
+   float lod=.5*log2(max(1.,max(min(xx,yy)*.81,reach*.09)));
+   vec3 sharp=textureLod(photo,uv,lod).rgb;
+   if(reach>2.65){
+     sharp=.42*sharp+.29*(textureLod(photo,uv+major*.328,lod).rgb+textureLod(photo,uv-major*.328,lod).rgb);
+   }else if(reach<1.8 && slope>.001){
+     sharp=mix(fine(uv),sharp,smoothstep(1.2,1.8,reach));
    }
-   sharp+=detail;
-   vec3 haze=texture(soft,uv).rgb;
-   vec3 scene=mix(sharp,haze,smoothstep(0.,.62,veil));
-   if(plain && restoreLight>0. && f>.16)
-     scene=mix(scene,textureLod(environment,uv,0.).rgb,.65*smoothstep(.16,.88,f));
-   vec3 rgb=mix(scene,vec3(251.,251.,254.)/255.,veil);
-   rgb=mix(rgb,tint.rgb,tint.a);
-   if(f>0.){
-     float line=exp(-d/.52);
-     float spec=pow(min(1.,abs(dot(n,lightDir)+along*.28)),5.);
-     float gleam=clamp(.1+spec*.92+smoothstep(.15,.65,-n.y)*.26,0.,1.);
-     float inner=exp(-abs(d-1.04)/2.08)*(.038+.057*max(n.y,0.));
-     rgb*=1.-line*(1.-gleam)*.37-smoothstep(0.,1.,f*1.65)*.045*(1.-spec)-inner;
-     rgb=mix(rgb,vec3(1.),clamp(line*gleam+.099*spec*f*f+.036*(1.-n.y)*f,0.,1.));
-     if(plain && spread>0. && power>0. && d<19.){
-       // 바깥 환경의 반사각도 곡률에 따라 변한다. 유리 중앙은 건드리지 않는다.
-       float path=min(radius*.90,36.)*(.26+f*f*(.52+.42*turn));
-       vec3 outer=textureLod(environment,(px+(n+tangent*sweep)*path)/size,0.).rgb;
-       vec3 mid=textureLod(environment,uv,0.).rgb;
-       vec3 contrast=abs(outer-mid);
-       float edgeSpan=max(contrast.r,max(contrast.g,contrast.b));
-       float slope=abs(dot(outer-mid,LUMA));
-       float reflection=power*peak(d/min(19.,radius*.72))*(.28+.56*turn)
-         *smoothstep(.025,.245,edgeSpan)*smoothstep(.18,.50,slope/max(.003,edgeSpan));
-       rgb=mix(rgb,outer,reflection);
-       float crest=4.*veil*(1.-veil)*power*peak((d-3.)/16.)*smoothstep(.025,.305,edgeSpan);
-       rgb=mix(rgb,min(vec3(1.),mid*1.15+outer*.19),(.34+.25*turn)*crest*smoothstep(0.,.35,f));
-       if(d<11.86){
-         // 실제 굴절점의 양쪽 환경광을 읽는다. 고정된 색상표나 시간 축은 없다.
-         vec2 axis=ray/max(offset,.001);
-         vec2 lobe=axis*clamp(radius*.39,6.,19.)*(.37+.63*f)*(1.+.55*turn)/size;
-         vec3 nearRay=textureLod(environment,uv+lobe,0.).rgb;
-         vec3 farRay=textureLod(environment,uv-lobe,0.).rgb;
-         vec2 tangentLobe=vec2(-lobe.y,lobe.x)*(.73*size.yx/size);
-         vec3 leftRay=textureLod(environment,uv+tangentLobe,0.).rgb;
-         vec3 rightRay=textureLod(environment,uv-tangentLobe,0.).rgb;
-         vec3 across=max(abs(leftRay-mid),abs(rightRay-mid));
-         vec3 axial=max(abs(nearRay-mid),abs(farRay-mid));
-         float side=.68*smoothstep(0.,.20,max(across.r,max(across.g,across.b))-max(axial.r,max(axial.g,axial.b)));
-         nearRay=mix(nearRay,leftRay,side);
-         farRay=mix(farRay,rightRay,side);
-         vec3 front=textureLod(environment,px/size,0.).rgb;
-         vec3 low=min(min(front,mid),min(farRay,nearRay));
-         vec3 high=max(max(front,mid),max(farRay,nearRay));
-         vec3 span=high-low;
-         float strength=smoothstep(.006,.138,max(span.r,max(span.g,span.b)));
-         float chroma=smoothstep(.04,.26,max(mid.r,max(mid.g,mid.b))-min(mid.r,min(mid.g,mid.b)));
-         vec3 split=vec3(farRay.r-mid.r,0.,nearRay.b-mid.b);
-         split+=vec3(dot(farRay-mid,LUMA),0.,dot(nearRay-mid,LUMA))*.90;
-         vec4 light=vec4(dot(nearRay,LUMA),dot(farRay,LUMA),dot(mid,LUMA),dot(front,LUMA));
-         float flux=max(max(light.x,light.y),max(light.z,light.w))-min(min(light.x,light.y),min(light.z,light.w));
-         float transmittance=.12+.88*smoothstep(.10,.50,flux/max(.003,max(span.r,max(span.g,span.b))));
-         float gain=power*strength*(.16+.84*chroma)*transmittance;
-         float band=peak((d-1.97)/3.93);
-         vec3 radiance=max(vec3(0.),mid-.46*low);
-         vec3 dispersed=clamp(mid+.59*radiance+2.20*split,0.,1.);
-         rgb=mix(rgb,max(rgb*.74,dispersed),gain*band*.92);
-         float focus=clamp(dot(mid-.5*(nearRay+farRay),LUMA)*4.,0.,1.);
-         vec3 ridge=max(mid-.5*(nearRay+farRay),vec3(0.));
-         float pool=peak((d-2.12)/9.7);
-         vec3 energy=pool*(gain*(.70*max(vec3(0.),mid-front)+1.72*ridge)+chroma*power*focus*.42*mid*transmittance);
-         // 같은 광원 표본으로 명암 경계의 집광을 계산한다. 단색에서는 0이다.
-         float caustic=power*pool*(.26+.39*turn)*smoothstep(.035,.355,abs(light.x-light.y));
-         energy+=caustic*max(vec3(0.),(light.x>light.y?nearRay:farRay)-mid);
-         rgb+=(1.-rgb)*energy/(.64+energy);
-         rgb=mix(rgb,vec3(1.),gain*peak((d-.68)/1.42)*(.14+.50*focus));
-         // 광원과 무관하게 남는 흰 반사도 주변 밝기를 따른다.
-         float white=power*spec*(.38+.48*dot(high,LUMA))*(.71+.29*strength);
-         float glint=crest*spec*(.55*peak((d-.82)/1.39)+.20*peak((d-2.2)/7.8));
-         rgb=mix(rgb,vec3(1.),min(1.,white*(.84*peak((d-.80)/1.35)+.16*peak((d-1.32)/6.))+glint));
-       }
+   float halfShort=min(halfSize.x,halfSize.y);
+   float slab=1.-smoothstep(.39,.84,radius/halfShort);
+   float depth=mix(min(34.,.94*radius),min(72.,.67*halfShort+.21*radius)*.706,slab);
+   float frost=smoothstep(0.,.62,veil)*smoothstep(.16,max(.5,depth),d);
+   vec3 scene=mix(sharp,textureLod(soft,uv,0.).rgb,frost);
+   if(restoreLight>0. && slope>.16)
+     scene=mix(scene,textureLod(environment,uv,0.).rgb,.65*smoothstep(.16,.88,slope));
+   float finish=0.;
+   vec3 light=vec3(0.);
+   if(power>0. && d<18.6){
+     float distancePx=length(ray);
+     vec2 axis=ray/max(.0001,distancePx);
+     vec2 tangent=vec2(-axis.y,axis.x);
+     float along=dot(a/halfSize,tangent);
+     float span=min(3.55,distancePx*.111+.28*slope);
+     vec2 offset=(axis+.36*along*tangent)*span/size;
+     float level=max(lod,log2(max(1.,texels.x/size.x*(.79+.49*slope))));
+     vec3 mid=textureLod(photo,uv,level).rgb;
+     vec3 disp=spectrum(mid,textureLod(photo,uv+offset*.91,level).rgb,textureLod(photo,uv-offset*1.073,level).rgb);
+     float shoulder=1.-smoothstep(.35,18.6,d);
+     scene+=disp*power*shoulder*(1.03+.14*turn);
+     if(d<9.65){
+       float path=min(radius*.91,36.)*(.26+slope*slope*(.49+.37*turn));
+       vec2 outside=(px+(axis+tangent*along*.18)*path)/size;
+       vec2 second=offset*(.56+.69*slope)+tangent*(1.63*slope)/size;
+       vec3 env=textureLod(environment,outside,0.).rgb;
+       vec3 mirror=env+power*.81*spectrum(env,textureLod(environment,outside-second,0.).rgb,
+         textureLod(environment,outside+second,0.).rgb);
+       float delta=abs(dot(env-mid,LUMA));
+       float focus=smoothstep(.024,.38,delta);
+       float coat=peak((d-1.39)/8.25)*(.146+.32*turn)*focus;
+       scene=mix(scene,mirror,coat*power);
+       light=power*max(vec3(0.),.48*mirror+.71*(mid+disp)-.41*textureLod(photo,px/size,0.).rgb)
+         *peak((d-2.05)/7.4)*(.25*focus)*(.74+.38*turn);
+       finish=power*focus*(.18+.22*turn);
      }
+   }
+   vec3 rgb=mix(scene,vec3(251.,251.,254.)/255.,dock>1.5?0.:veil);
+   rgb=mix(rgb,tint.rgb,tint.a)+light;
+   if(d<4.){
+     float along=dot(a/halfSize,vec2(-n.y,n.x));
+     float spec=pow(min(1.,abs(dot(n,lightDir)+along*.28)),7.);
+     float contact=(d-1.14)/max(.62*pixel,.76);
+     float line=(d-.46)/max(.62*pixel,.46);
+     float beam=min(1.,.095+.154*max(0.,-n.y)+.45*spec+finish);
+     rgb*=1.-(.05+.087*max(0.,n.y))*exp(-contact*contact);
+     rgb=mix(rgb,vec3(1.),.92*exp(-line*line)*beam);
    }
    outCol=vec4(rgb,coverage);
  }`;
@@ -1609,7 +1652,7 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
      for(const key of names)uniforms[key]=gl.getUniformLocation(program,key);
      return uniforms;
    }
-   const material=['rect','size','radius','photo','soft','bg','pixel','veil','power','environment','restoreLight','inset','frame','dock','tint','open'];
+   const material=['rect','size','radius','photo','soft','bg','pixel','veil','power','environment','restoreLight','inset','frame','grid','dock','tint','open'];
    base=link(flat,material);
    loc=link(frag,material);
    for(const u of [base,loc]){
@@ -1625,9 +1668,9 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
    textures=[];target=gl.createFramebuffer();rawKey='';
    gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
  }
- function rect(x,y,width,height,radius){
+ function rect(x,y,width,height,radius,extension=0){
    // 45도 모서리까지 굴절 폭 바깥인 평면만 잘라 낸다. 원형은 전부 곡면이다.
-   const center=radius-.70*Math.max(0,radius-43)+texel;
+   const center=radius>0?flatInset(width,height+extension,radius)+2*texel:0;
    const inset=radius>0&&Math.min(width,height)>2*center+2 ? center : 0;
    if(inset||radius<0){
      gl.useProgram(base.program);
@@ -1649,6 +1692,8 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
    for(const u of [base,loc]){
      gl.useProgram(u.program);
      gl.uniform4f(u.frame,x,y,width,height);
+     // 같은 화소는 정점과 삼각형 분할에 관계없이 같은 광선을 읽는다.
+     gl.uniform3f(u.grid,width/surfaceCanvas.width,height/surfaceCanvas.height,surfaceCanvas.height);
      gl.uniform1f(u.pixel,pixel);
      gl.uniform1f(u.dock,dock);
      gl.uniform4f(u.tint,...tint);
@@ -1672,7 +1717,7 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
      gl.enable(gl.SCISSOR_TEST);gl.scissor(0,ch-th,tw,th);
      rect(x,y,width,height,-1);
      gl.enable(gl.BLEND);
-     rect(x,y,width,height,rad);
+     rect(x,y,width,height,rad,(open[0]+open[1])*(rad+110));
      gl.disable(gl.BLEND);gl.disable(gl.SCISSOR_TEST);
      g.drawImage(surfaceCanvas,0,0,tw,th,left,top,tw,th);
    }
@@ -1738,25 +1783,20 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
      if(!el.matches(paneSelector) || el.parentElement?.closest(paneSelector))continue;
      const area=el.getBoundingClientRect();
      // 떠 있는 판은 자기 캔버스를 가지므로 local 영역 밖에 있어도 화면에 보이면 그린다.
-     const seen=entry.wash&&renderGL?{top:0,left:0,right:innerWidth,bottom:innerHeight}:origin;
+     const seen=entry.wash?{top:0,left:0,right:innerWidth,bottom:innerHeight}:origin;
      if(!area.width||!area.height || area.bottom<seen.top || area.top>seen.bottom ||
         area.left>seen.right||area.right<seen.left)continue;
      const r={left:(area.left-origin.left)*factorX, top:(area.top-origin.top)*factorY,
               width:area.width*factorX, height:area.height*factorY};
      r.right=r.left+r.width;
      r.bottom=r.top+r.height;
-     if(entry.wash&&renderGL){
+     if(entry.wash){
        const width=el.clientWidth,height=el.clientHeight,style=getComputedStyle(el);
        if(!width||!height)continue;
        const px=v=>parseFloat(v)*(v.endsWith('%')?Math.min(width,height)/100:1)||0;
        const top=px(style.borderTopLeftRadius),bottom=px(style.borderBottomLeftRadius);
        docks.push({layer:entry.wash,x:r.left+el.clientLeft,y:r.top+el.clientTop,width,height,
          rad:Math.min(Math.max(top,bottom,1),width/2,height/2),open:[top?0:1,top&&!bottom?1:0]});
-       continue;
-     }
-     if(entry.wash){
-       paintBacking(entry.wash,gen,surface,soft,w,h,r.left+el.clientLeft,r.top+el.clientTop,
-         el.clientWidth,el.clientHeight,veil);
        continue;
      }
      const style=getComputedStyle(el);
@@ -1775,11 +1815,16 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
      gl.uniform2f(loc.size,w,h);
      gl.uniform1f(loc.veil,veil);
      if(dispersion)gl.uniform1f(loc.power,power);
+   }
+   if(docks.length){
+     if(renderCPU)RasterLens.frame(surface,soft,ctx2,id,backdrop,radiance,true);
      const tint=[...(light?[243,249,255]:[7,21,42]).map(c=>c/255),shadeAlpha(light,veil,state.contrast)];
      for(const dock of docks){
        const {layer,x,y,width,height,rad,open}=dock;
        const at=[key,epoch,state.contrast,x,y,width,height,rad,open].join('/');
-       if(layer.dataset.at!==at)spoiled.push(paintDock(dock,at,tint));
+       if(layer.dataset.at===at)continue;
+       if(renderGL)spoiled.push(paintDock(dock,at,tint));
+       else RasterLens.panel(dock,at,tint,res,veil,power);
      }
    }
    if(!spoiled.length&&previous?.key===key&&body.length===previous.body.length&&body.every(({r,rad,el},i)=>{
@@ -1830,7 +1875,7 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
    });
    listen(surfaceCanvas,'webglcontextrestored',()=>{gen='';previous=null;epoch++;init();request()});
  }
- return {setup,draw,get accelerated(){return !!gl},dispose(){
+ return {setup,draw,dispose(){
    gl?.getExtension('WEBGL_lose_context')?.loseContext();
    Wallpaper.release();previous=null;surface=null;gl=null;ctx2=null;paper=null;soft=null;radiance=null;backdrop=null;
  }};
@@ -2080,5 +2125,5 @@ try {
 } catch(error) {destroy();throw error}
 return api;
 }
-global.GlassomUI=Object.freeze({mount,version:'3.0.0'});
+global.GlassomUI=Object.freeze({mount,version:'3.1.0'});
 })(window);

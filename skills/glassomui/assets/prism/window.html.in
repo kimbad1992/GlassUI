@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <title>GlassomUI · 홈랩</title>
+  <style>
+    body,html{margin:0;padding:0;background:#102238}
+    body #prism-glassom{height:100vh;height:100svh;min-height:546px;border-radius:0}
+    body #prism-glassom .pg-view{
+      --gap-top:max(env(safe-area-inset-top, 0px) + 10px,clamp(19px,4.3cqw,40px));
+      --gap-bottom:max(env(safe-area-inset-bottom, 0px) + 10px,clamp(18px,4.2cqw,34px))
+    }
+    @media (max-height:610px) {
+      body #prism-glassom .pg-view{--gap-top:max(env(safe-area-inset-top, 0px),15px);--gap-bottom:max(env(safe-area-inset-bottom, 0px),15px);--card-height:222px;--head-height:52px;--nav-height:68px}
+      body #prism-glassom .pg-deck[data-mode=study]{height:168px}
+      body #prism-glassom .pg-pane{padding-top:26px;padding-bottom:18px}
+      body #prism-glassom .pg-appearance{padding-bottom:8px}
+      body #prism-glassom .pg-study{padding-bottom:0}
+      body #prism-glassom .pg-metrics{padding-top:12px}
+      body #prism-glassom .pg-spark{height:20px}
+      body #prism-glassom .pg-scenes button{height:44px}
+    }
+  </style>
+</head>
+<body>
+@@CONTENTS@@
+</body>
+</html>

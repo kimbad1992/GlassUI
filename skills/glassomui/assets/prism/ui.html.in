@@ -1,0 +1,102 @@
+<div id="prism-glassom" lang="ko" aria-label="홈랩 유리 화면">
+  <svg class="pg-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="0" height="0">
+    <defs>
+      <symbol id="pg-house" viewBox="0 0 24 24"><path d="M3.25 10.4c0-.8.33-1.38.95-1.9l6.36-5.2a2.26 2.26 0 0 1 2.88 0l6.36 5.2c.62.52.95 1.1.95 1.9v8.2a2.14 2.14 0 0 1-2.15 2.15H14.5v-6.04a.75.75 0 0 0-.75-.75h-3.5a.75.75 0 0 0-.75.75v6.04H5.4a2.14 2.14 0 0 1-2.15-2.15Z"/></symbol>
+      <symbol id="pg-device" viewBox="0 0 24 24"><rect x="3" y="3" width="7.1" height="7.1" rx="2.28"/><rect x="13.9" y="3" width="7.1" height="7.1" rx="2.28"/><rect x="3" y="13.9" width="7.1" height="7.1" rx="2.28"/><rect x="13.9" y="13.9" width="7.1" height="7.1" rx="2.28"/></symbol>
+      <symbol id="pg-image" viewBox="0 0 24 24"><rect x="2.4" y="3.9" width="19.2" height="16.2" rx="3.7"/><circle cx="8" cy="9.4" r="1.5"/><path d="m3.2 18.5 4.35-4.1a1.45 1.45 0 0 1 2.08.06l1.24 1.34 4.29-4.52a1.56 1.56 0 0 1 2.31.05l4.07 4.6"/></symbol>
+      <symbol id="pg-prism" viewBox="0 0 24 24"><path d="m10.9 3.82-8.3 14.4c-.51.9.07 1.96 1.1 1.96h16.6c1.03 0 1.61-1.06 1.1-1.96l-8.3-14.4a1.26 1.26 0 0 0-2.2 0Z"/><path d="M6.21 12.1h6.96l5.02 8.08M13.17 12.1 12 3.5"/></symbol>
+      <symbol id="pg-check" viewBox="0 0 24 24"><path d="m5.2 12.8 4.33 4.22L18.8 7.3"/></symbol>
+      <symbol id="pg-long" viewBox="0 0 24 24"><path d="M5 19 19 5M5.5 5H19v13.5"/></symbol>
+      <symbol id="pg-power" viewBox="0 0 24 24"><path d="M12 2.7v8.6m5.4-5a8.42 8.42 0 1 1-10.8 0"/></symbol>
+      <symbol id="pg-monitor" viewBox="0 0 24 24"><rect x="2.2" y="3.7" width="19.6" height="13.15" rx="2.45"/><path d="M12 16.9v3.7m-4.35 0h8.7"/></symbol>
+      <symbol id="pg-lamp" viewBox="0 0 24 24"><path d="M8.4 16.2c-.14-3.1-3.05-3.87-3.05-7.4a6.65 6.65 0 0 1 13.3 0c0 3.53-2.91 4.3-3.05 7.4Z"/><path d="M9.35 18.96h5.3m-3.83 2.68h2.36" style="fill:none"/></symbol>
+      <symbol id="pg-desk" viewBox="0 0 24 24"><path d="M3 14.7 6.85 4.06h10.3L21 14.7Zm9 0v5.8m-4.9 0h9.8M18 15v3.12"/></symbol>
+      <symbol id="pg-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
+      <symbol id="pg-close" viewBox="0 0 24 24"><path d="M5.8 5.8 18.2 18.2M18.2 5.8 5.8 18.2"/></symbol>
+      <symbol id="pg-left" viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></symbol>
+      <symbol id="pg-split" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.65"/><path d="M12 3.35a8.65 8.65 0 0 1 0 17.3Z" fill="currentColor"/></symbol>
+    </defs>
+  </svg>
+  <div class="pg-photo" aria-hidden="true"></div>
+  <canvas class="pg-art" aria-hidden="true"></canvas>
+  <div class="pg-view">
+    <div class="pg-top">
+      <h1 class="pg-brand">
+        <svg class="pg-brand-mark" viewBox="0 0 32 34" fill="none" aria-hidden="true"><path d="m2.35 13.4 12-10.05a2.52 2.52 0 0 1 3.3 0L29.62 13.4v13.35a3.67 3.67 0 0 1-3.68 3.68h-4.85V16.32l-5.11-4.29-5.12 4.29v14.11H6a3.66 3.66 0 0 1-3.65-3.68z" stroke="currentColor" stroke-width="2.55" stroke-linejoin="round"/><path d="M16 22.35v7.1" stroke="currentColor" stroke-linecap="round" stroke-width="2.5"/></svg>
+        홈랩
+      </h1>
+      <button class="pg-sun" type="button" role="switch" aria-label="어두운 테마" aria-checked="false" aria-describedby="pg-switch-about">
+        <svg class="pg-icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 1.7v2M12 20.3v2M1.7 12h2M20.3 12h2M4.64 4.64 6 6M18 18l1.36 1.36M4.64 19.36 6 18M18 6l1.36-1.36"/></svg>
+        <svg class="pg-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M11.4 2.6a9.4 9.4 0 1 0 10 11.7A8.1 8.1 0 0 1 11.4 2.6Z"/></svg>
+      </button>
+    </div>
+    <div class="pg-deck" data-mode="home">
+      <button type="button" class="pg-grip" aria-label="유리판 위치 변경" aria-describedby="pg-move-about"><span></span></button>
+      <div class="pg-pages">
+        <section class="pg-pane pg-home" aria-label="홈">
+          <button type="button" class="pg-summary pg-tap" aria-haspopup="dialog" aria-label="모두 정상, 서비스 22개, 기기 9대 연결. 상태 자세히 보기">
+            <span class="pg-ok"><svg class="pg-icon" aria-hidden="true"><use href="#pg-check"/></svg></span>
+            <span class="pg-copy"><strong>모두 정상</strong><span>서비스 22개 <b>·</b> 기기 9대 연결</span></span>
+            <svg class="pg-icon pg-more" aria-hidden="true"><use href="#pg-long"/></svg>
+          </button>
+          <div class="pg-metrics">
+            <div><span>CPU</span><div><strong>12</strong><span>%</span></div><svg class="pg-spark" viewBox="0 0 100 29" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+            <div><span>메모리</span><div><strong>44</strong><span>%</span></div><svg class="pg-spark" viewBox="0 0 100 29" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+            <div><span>디스크</span><div><strong>68</strong><span>%</span></div><svg class="pg-spark" viewBox="0 0 100 29" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+          </div>
+        </section>
+        <section class="pg-pane pg-devices" aria-label="기기" hidden>
+          <div class="pg-title"><h2>빠른 제어</h2><span class="pg-count" aria-live="polite">1대 켜짐</span></div>
+          <div class="pg-switches">
+            <button type="button" class="pg-tap" aria-pressed="true"><span class="pg-unit"><svg class="pg-icon" aria-hidden="true"><use href="#pg-lamp"/></svg></span><strong>컴퓨터 방 조명</strong><span>켜짐</span></button>
+            <button type="button" class="pg-tap" aria-pressed="false"><span class="pg-unit"><svg class="pg-icon" aria-hidden="true"><use href="#pg-desk"/></svg></span><strong>안방 조명</strong><span>꺼짐</span></button>
+            <button type="button" class="pg-tap" aria-pressed="false"><span class="pg-unit"><svg class="pg-icon" aria-hidden="true"><use href="#pg-monitor"/></svg></span><strong>서브 PC</strong><span>꺼짐</span></button>
+          </div>
+        </section>
+        <section class="pg-pane pg-appearance" aria-label="화면" hidden>
+          <div class="pg-title"><h2>배경 화면</h2><span class="pg-name" aria-live="polite">도시</span></div>
+          <div class="pg-scenes">
+            <button type="button" aria-pressed="true" aria-label="도시"></button>
+            <button type="button" aria-pressed="false" aria-label="설산"></button>
+            <button type="button" aria-pressed="false" aria-label="숲길"></button>
+            <button type="button" aria-label="내 사진 선택"><svg class="pg-icon" aria-hidden="true"><use href="#pg-plus"/></svg></button>
+            <input type="file" accept="image/jpeg,image/webp,image/png,image/avif" class="pg-upload" hidden>
+          </div>
+          <div class="pg-readout"><label for="pg-val">유리 불투명도</label><output for="pg-val">50%</output></div>
+          <div class="pg-fader"><div class="pg-track" aria-hidden="true"></div><input id="pg-val" aria-label="유리 불투명도" type="range" min="0" max="100" step="1" value="50"></div>
+        </section>
+        <section class="pg-pane pg-study" aria-label="렌즈 비교" hidden>
+          <span class="pg-sr">유리를 끌어서 배경의 여러 지점에서 굴절을 확인할 수 있습니다.</span>
+        </section>
+      </div>
+    </div>
+    <div class="pg-kit" role="group" aria-label="렌즈 모양과 색수차 비교" hidden>
+      <button type="button" class="pg-form pg-tap" aria-label="유리판" aria-pressed="true"><svg class="pg-icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="2.1" y="4.8" width="19.8" height="14.4" rx="3.7"/></svg></button>
+      <button type="button" class="pg-form pg-tap" aria-label="캡슐" aria-pressed="false"><svg class="pg-icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="1.7" y="6.7" width="20.6" height="10.6" rx="5.3"/></svg></button>
+      <button type="button" class="pg-form pg-tap" aria-label="원형" aria-pressed="false"><svg class="pg-icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.4"/></svg></button>
+      <button type="button" class="pg-compare pg-tap" aria-pressed="true" aria-label="색수차"><svg class="pg-icon" aria-hidden="true"><use href="#pg-split"/></svg><span>색수차 적용</span></button>
+    </div>
+    <nav class="pg-nav" aria-label="홈랩 메뉴">
+      <div class="pg-selected" aria-hidden="true"></div>
+      <button type="button" class="pg-tap" data-go="home" aria-current="page"><svg class="pg-icon" aria-hidden="true"><use href="#pg-house"/></svg>홈</button>
+      <button type="button" class="pg-tap" data-go="devices"><svg class="pg-icon" aria-hidden="true"><use href="#pg-device"/></svg>기기</button>
+      <button type="button" class="pg-tap" data-go="appearance"><svg class="pg-icon" aria-hidden="true"><use href="#pg-image"/></svg>화면</button>
+      <button type="button" class="pg-tap" data-go="study"><svg class="pg-icon" aria-hidden="true"><use href="#pg-prism"/></svg>렌즈</button>
+    </nav>
+  </div>
+  <div class="pg-overlay" hidden>
+    <div class="pg-dimmer"></div>
+    <section role="dialog" aria-modal="true" aria-labelledby="pg-status-title" class="pg-dialog">
+      <div class="pg-title"><h2 id="pg-status-title">상태 상세</h2><button type="button" class="pg-close pg-tap" aria-label="닫기"><svg class="pg-icon" aria-hidden="true"><use href="#pg-close"/></svg></button></div>
+      <dl>
+        <div><dt>서비스</dt><dd>22개 정상</dd></div>
+        <div><dt>기기</dt><dd>9대 연결</dd></div>
+        <div><dt>CPU 온도</dt><dd>49°C</dd></div>
+        <div><dt>마지막 백업</dt><dd>8시간 전</dd></div>
+      </dl>
+    </section>
+  </div>
+  <span class="pg-sr" id="pg-switch-about">누르거나 좌우로 끌면 낮과 밤을 전환합니다.</span>
+  <span class="pg-sr" id="pg-move-about">손으로 끌거나 방향키로 이동합니다. 처음 위치로 돌아가려면 Home 키를 누르세요.</span>
+  <span class="pg-sr pg-announce" role="status"></span>
+</div>

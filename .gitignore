@@ -4,6 +4,8 @@ __pycache__/
 *.log
 .DS_Store
 /GlassomUI.html
+/GlassomUI-Prism.html
+/prism-shots/
 /STILL.html
 /STILL-photos.html
 /photos/

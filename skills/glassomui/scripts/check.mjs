@@ -54,7 +54,7 @@ async function optics(mode) {
     const diagonal = (c,w,h) => {
       c.fillStyle='#045df1'; c.fillRect(0,0,w,h);
       c.fillStyle='#ed184b'; c.beginPath();
-      c.moveTo(X-66,0);c.lineTo(w,0);c.lineTo(w,h);c.lineTo(X+(h-100)*.66,h);
+      c.moveTo(X+66,0);c.lineTo(w,0);c.lineTo(w,h);c.lineTo(X-(h-100)*.66,h);
       c.closePath();c.fill();
     };
     const opt={local:true, theme:'dark', opacity:50, contrast:true,background:diagonal};
@@ -74,10 +74,31 @@ async function optics(mode) {
         const middle=(diff(80)+diff(306))/2;
         let x=80;
         while(x<306 && diff(x)<middle)x++;
-        return Math.round(x-(X+(y+.5-100)*.66));
+        return Math.round(x-(X-(y+.5-100)*.66));
       });
     }
     const bends=[displacements(0),displacements(50)];
+    // A vertical edge isolates the lateral component. Measure past the radius.
+    const pane=root.querySelector('[data-xg-pane]');
+    const vertical=ctx=>{
+      ctx.fillStyle='#121212';ctx.fillRect(0,0,390,210);
+      ctx.fillStyle='#efefef';ctx.fillRect(X,0,390-X,210);
+    };
+    const scan=()=>{
+      const bytes=take({background:vertical,opacity:0,contrast:true});
+      const y0=pane.offsetTop,h=pane.offsetHeight;
+      return [2,9,21,30,h/2,h-31,h-22,h-10,h-3].map(y=>{
+        const g=x=>bytes[((y+y0)*390+x)*4+1];
+        const mid=(g(134)+g(255))/2;
+        for(let x=135;x<255;x++)if(g(x)>=mid)return x-X;
+        return null;
+      });
+    };
+    const caps=scan(),original=pane.style.cssText;
+    pane.dataset.xgPane='';
+    pane.style.cssText='position:absolute;left:66px;top:23px;width:258px;height:164px;border-radius:26px';
+    const slab=scan();
+    pane.dataset.xgPane='pill';pane.style.cssText=original;
     let center=100;
     const beam=(g,w,h)=>{
       const stops=g.createLinearGradient(center-32,34,center+32,66);
@@ -100,6 +121,34 @@ async function optics(mode) {
       }
       peaks.push(halves);
     }
+    const stripes=(c,w,h)=>{
+      c.fillStyle='#fff';c.fillRect(0,0,w,h);
+      c.fillStyle='#111';
+      for(let y=0;y<h;y+=37)c.fillRect(0,y,w,12);
+    };
+    const striped=take({background:stripes,opacity:50,contrast:false});
+    let fringe=0;
+    for(let y=51;y<149;y++){
+      const index=(y*390+195)*4;
+      fringe=Math.max(fringe,Math.abs(striped[index]-striped[index+2]));
+    }
+    // A sheet needs the same lateral displacement, even without WebGL.
+    const panel=document.createElement('section');
+    panel.dataset.xgFloat='';
+    panel.style.cssText='position:absolute;left:66px;top:23px;width:258px;height:164px;border-radius:26px';
+    pane.replaceWith(panel);
+    glass.refresh();
+    take({background:vertical,opacity:0,contrast:true});
+    const wash=panel.querySelector('.xg-wash');
+    if(!wash?.hasAttribute('data-xg-painted'))throw Error('Missing panel optics');
+    ctx.drawImage(wash,0,0,258,164);
+    const pixels=ctx.getImageData(0,0,258,164).data;
+    const sheet=[2,9,21,30,82,133,142,154,161].map(y=>{
+      const g=x=>pixels[(y*258+x)*4+1];
+      const mid=(g(68)+g(189))/2;
+      for(let x=69;x<189;x++)if(g(x)>=mid)return x-139;
+      return null;
+    });
     const copy=root.cloneNode(false);
     copy.removeAttribute('data-xg-root');copy.removeAttribute('style');
     copy.innerHTML='<div data-xg-tabs><button aria-pressed="true">Test</button></div>';
@@ -124,15 +173,24 @@ async function optics(mode) {
     if(!input.disabled)throw Error('Host state lost on unmount');
     const next=GlassomUI.mount(root,opt);next.destroy();
     const left=document.querySelectorAll('svg filter,.xg-surface,[data-xg-own],[data-xg-root]').length;
-    return {engine,bends,peaks,left,refused};
+    return {engine,bends,caps,slab,sheet,fringe,peaks,left,refused};
   });
   console.log('Lens', JSON.stringify(data));
   if(mode) assert.equal(data.engine,'canvas2d');
   if(!mode && process.env.REQUIRE_WEBGL)assert.equal(data.engine,'webgl2');
   for(const [t,u,m,v,b] of data.bends) {
-    assert(t>=7 && u>=4 && t>u && Math.abs(m)<=2 && v<=-3 && b<v && b<=-6,
+    assert(t<=-9 && u<=-4 && t<u && Math.abs(m)<=2 && v>=4 && b>v && b>=9,
       'Refraction must bend across the inner surface with dispersion disabled');
   }
+  for(const [values,profile] of [
+    [data.caps,[-11,-8,-3,-1,0,1,4,10,14]],
+    [data.slab,[-19,-15,-8,-4,0,6,11,20,24]]
+  ])assert(values.every((x,i)=>Number.isFinite(x)&&Math.abs(x-profile[i])<=2),
+    'A vertical edge must sweep in opposite directions above and below the centre');
+  assert(data.slab[3]<-1&&data.slab[5]>2&&Math.abs(data.slab[4])<2,'No straight rail inside a rectangular pane');
+  assert(data.sheet.every((x,i)=>Number.isFinite(x)&&Math.abs(x-data.slab[i])<=1),
+    'Floating panel must use the same rays as the underlying pane');
+  assert(data.fringe<40,'Neutral stripes must not turn into a colour band');
   const [[a,b],[c,d],gray]=data.peaks;
   assert(a>=15 && a>2*b && d>=15 && d>2*c,'Highlights must follow the moving light');
   assert(Math.max(...gray)<=3,'A flat gray background must stay neutral');

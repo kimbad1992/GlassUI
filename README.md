@@ -11,6 +11,18 @@
 
 **Chromium에서 실행한 화면입니다.** 위 영상은 [뉴욕 사진 위의 전체 화면](media/photo-city-desktop.png)에서 유리판을 드래그하는 영역을 보여 줍니다. [전체 영상](https://github.com/kimbad1992/GlassomUI/releases/latest/download/STILL.mp4)에서 세 가지 모양이 사진에 따라 빛을 모으는 모습을 비교할 수 있습니다.
 
+## 3.1 Prism · 같은 자리에서 모양 바꿔 보기
+
+[렌즈 비교 열기](https://github.com/kimbad1992/GlassomUI/releases/latest/download/GlassomUI-Prism.html) · [14초 영상](https://github.com/kimbad1992/GlassomUI/releases/latest/download/GlassomUI-Prism.mp4) · [광학 설계](skills/glassomui/references/optics.md)
+
+![같은 빌딩 위의 유리판, 캡슐, 원형을 각각 브라우저에서 그린 결과](skills/glassomui/references/images/prism.png)
+
+**Prism**을 열면 **렌즈** 탭에서 시작합니다. 건물의 기둥 위로 유리를 끈 다음 모양을 바꿔 보세요. 사각형은 위아래에서 기둥이 서로 다른 방향으로 휘고, 캡슐은 양 끝에서 창문이 모입니다. 원형은 중앙에서 가장자리로 갈수록 건물의 윤곽이 더 둥글어집니다.
+
+렌즈 탭에서 **색수차**를 끄면 색이 갈라지던 자리의 굴곡만 볼 수 있습니다. 이 스위치는 효과를 비교할 때 씁니다. 앱에서는 모양에 맞는 곡률을 적용하고 사용자는 불투명도만 조절합니다.
+
+위 세 장은 같은 도시 일러스트 위에서 실제로 실행한 화면입니다. **홈**과 **기기** 탭의 상태는 예시 데이터입니다. 아래의 **STILL**은 사진 원본 세 장을 사용합니다.
+
 ## 같은 유리, 다른 풍경
 
 | 모레인 호수 · 캡슐 | 뉴욕 · 원형 | 레드우드 숲 · 둥근 사각형 |
@@ -58,15 +70,17 @@
 
 [일러스트 배경 3종 영상 · 25.2초](https://github.com/kimbad1992/GlassomUI/releases/latest/download/GlassomUI.mp4)
 
-## 어디에서 빨라졌나요?
+## 3.1의 렌더링과 성능
 
-WebGL 2에서 넓은 판의 평면과 곡면을 나눠 그립니다. 스크롤할 때 그대로인 평면을 재사용하고 변하는 가장자리와 지나간 자리만 다시 계산합니다. 사진의 원본은 GPU에 한 번만 올리고, 테마를 바꾸면 명암 보정과 흐림만 GPU에서 다시 계산합니다.
+넓은 판에서는 네 변의 굴곡이 안쪽까지 부드럽게 이어집니다. 배경의 밝기와 색을 읽어 색수차를 만들고, 흑백 경계에서는 번짐을 줄입니다. WebGL 2와 Canvas 2D 모두 굴곡이 끝나는 위치를 계산해 평평한 부분의 작업만 건너뜁니다.
 
-실제 도시 사진을 쓴 앱 예제에서 휴대폰 크기로 설정 창의 불투명도를 바꿀 때 표시 속도가 65.3 → 90.7fps로 올랐습니다. 스크롤은 82.4 → 91.5fps, PC 크기의 스크롤은 108.1 → 108.2fps였습니다. 120Hz 가상 화면에서 2.1과 3.0에 포함된 렌더러를 세 번씩 비교한 중앙값입니다.
+맨해튼 브리지 사진으로 공개 앱 예제를 실행해 3.0과 3.1을 비교했습니다. 휴대폰 크기에서 스크롤은 93.4 → 98.2fps, 홈의 불투명도 조절은 87.2 → 91.2fps였습니다. 설정 창에서 불투명도를 바꾸면 86.8 → 81.1fps, 테마 전환은 93.0 → 86.9fps였습니다.
 
-설정 창의 가장 긴 표시 간격은 휴대폰 크기에서 30.9 → 47.5ms로 늘었습니다. 테마 클릭부터 다음 화면까지는 중앙값 36ms가 걸렸습니다. 20ms 응답, 최저 60fps, 120fps 지속은 보장하지 않습니다. [측정 조건과 느린 구간](MEASUREMENTS.md) · [설정 창의 화질 비교와 최적화](OPTIMIZATION.md)
+120Hz 가상 화면의 측정값입니다. 휴대폰 크기에서 테마 클릭부터 다음 표시까지 중앙값은 40ms였습니다. 20ms 이내 응답과 최저 60fps, 120fps 지속에는 도달하지 못했습니다. [화면별 측정 결과](MEASUREMENTS.md) · [설정 창의 화질 비교와 최적화](OPTIMIZATION.md)
 
-## 3.0으로 옮기기
+## 호환성과 이전
+
+3.0과 3.1은 같은 공개 API를 씁니다. 3.0 사용자는 설치한 스킬이나 플랫폼별 렌더러 파일을 새 버전으로 교체하세요. SwiftUI는 Swift와 Metal 파일을 함께 갱신하세요.
 
 3.0에서 스킬과 공개 API의 이름이 바뀌었습니다. 2.x 태그의 소스를 사용 중이면 플랫폼별 파일과 호출부를 함께 갱신하세요.
 
@@ -111,6 +125,7 @@ fi
 
 ```sh
 python3 skills/glassomui/scripts/export.py demo GlassomUI.html
+python3 skills/glassomui/scripts/export.py prism GlassomUI-Prism.html
 python3 skills/glassomui/scripts/export.py web glass-web
 python3 skills/glassomui/scripts/export.py gallery STILL.html
 ```
@@ -127,6 +142,7 @@ Node.js와 Playwright의 Chromium을 사용합니다. 마지막 세 명령에는
 npm install --no-save --package-lock=false playwright
 npx playwright install chromium
 node skills/glassomui/scripts/check.mjs
+node tools/prism.mjs GlassomUI-Prism.html prism-shots
 node tools/capture.mjs shots
 node tools/capture.mjs motion skyline alpine forest slider
 bash tools/encode.sh motion
@@ -135,10 +151,10 @@ node tools/gallery.mjs STILL-photos.html gallery-motion --motion
 bash tools/encode-gallery.sh gallery-motion
 ```
 
-[앱](tools/capture.mjs)과 [갤러리](tools/gallery.mjs) 촬영 도구는 예제의 버튼, 키보드와 마우스 입력으로 장면을 만듭니다. [앱](tools/encode.sh)과 [갤러리](tools/encode-gallery.sh) 인코딩 도구는 브라우저 프레임을 WebP와 무음 MP4로 묶습니다. 영상은 일정한 간격으로 샘플링한 결과이며 기기의 실시간 성능 측정치는 아닙니다.
+[렌즈 비교 도구](tools/prism.mjs)는 같은 위치에서 세 모양을 캡처하고 키보드, 탭, 테마, 사진 변경과 대체 렌더러를 점검합니다. [앱](tools/capture.mjs)과 [갤러리](tools/gallery.mjs) 촬영 도구는 예제의 버튼, 키보드와 마우스 입력으로 장면을 만듭니다. [앱](tools/encode.sh)과 [갤러리](tools/encode-gallery.sh) 인코딩 도구는 브라우저 프레임을 WebP와 무음 MP4로 묶습니다. 영상은 일정한 간격으로 샘플링한 결과이며 기기의 실시간 성능 측정치는 아닙니다.
 
 - [자동 검사](skills/glassomui/scripts/check.mjs)는 색 분산을 꺼도 남는 굴절, 광원 이동, 단색의 중립성, 손잡이 경계, 터치 입력, 화면 맞춤과 접근성 설정 복원을 확인합니다.
-- 3.0 앱 예제는 Chromium과 Linux WebKitGTK에서 확인했습니다. Android 코드는 SDK 36으로 컴파일했습니다. Android 에뮬레이터의 AGSL 출력과 Skia·WebGL 2 비교는 이전 버전에서 검증했습니다. 실제 Android와 iPhone, Safari, Xcode에서의 SwiftUI·Metal 빌드는 별도 확인이 필요합니다.
+- 3.1 앱 예제는 Chromium과 Linux WebKitGTK에서 확인했습니다. Android용 Java 코드는 SDK 36으로 컴파일했고, AGSL은 Skia에서 실행했습니다. 독립 GLSL과 웹 렌더러의 좌표도 비교했습니다. 이번 버전은 Android 에뮬레이터, 실제 Android와 iPhone, Safari, Xcode의 SwiftUI·Metal 빌드까지 확인하지 못했습니다.
 
 ### 내 화면의 성능 재기
 

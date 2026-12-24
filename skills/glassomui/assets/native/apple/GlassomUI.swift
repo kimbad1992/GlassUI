@@ -35,7 +35,12 @@ private struct GlassomSurface: ViewModifier {
                     .allowsHitTesting(false)
             }
         } else {
-            let reach = 2 * corner + max(rect.width, rect.height) * 0.07 + 26
+            // A small corner can still bend a wide band on a large pane.
+            let slab = min(CGFloat(72), 0.67 * cap + 0.21 * corner)
+            let nested = role == .knob || role == .selection
+            let reach = nested
+                ? 2 * corner + max(rect.width, rect.height) * 0.07 + 26
+                : 2 * max(corner, slab) + 16
             let shader = ShaderLibrary.glassomUI(
                 .boundingRect,
                 .float4(rect.minX, rect.minY, rect.width, rect.height),

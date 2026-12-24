@@ -53,22 +53,55 @@ def gallery_script(script, photos):
     return script[:start] + "const scenes = " + json.dumps(scenes) + ";" + script[end:]
 
 
+def offline_fonts():
+    fonts = ASSETS / "demo" / "fonts"
+
+    def embed(match):
+        data = (fonts / match[1]).read_bytes()
+        return "url(data:font/woff2;base64," + base64.b64encode(data).decode("ascii") + ")"
+
+    css = (fonts / "pretendard.css").read_text(encoding="utf-8")
+    license_text = (fonts / "OFL.txt").read_text(encoding="utf-8")
+    return "/*\n" + license_text + "\n*/\n" + re.sub(r"url\(([\w.-]+\.woff2)\)", embed, css)
+
+
+def offline_prism():
+    """Package the interactive optical study without frame capture or remote scripts."""
+    base = ASSETS / "prism"
+
+    def source(name):
+        return (base / name).read_text(encoding="utf-8").strip()
+
+    def photo(name):
+        data = (ASSETS / "demo" / "wallpapers" / (name + ".webp")).read_bytes()
+        return "data:image/webp;base64," + base64.b64encode(data).decode("ascii")
+
+    parts = {
+        "SCENES": json.dumps([photo(name) for name in ("skyline", "alpine", "forest")]),
+        "COMMON": source("common.frag"),
+        "PLATES": source("plates.frag"),
+        "FINISH": source("finish.frag").replace("@@GLYPH@@", source("icon.frag")),
+        "GLASS_CPU": source("canvas.js"),
+        "EVENTS": source("events.js"),
+    }
+    token = re.compile(r"@@([A-Z_]+)@@")
+    parts["GLASS_GPU"] = token.sub(lambda m: parts[m[1]], source("gpu.js"))
+    script = token.sub(lambda m: parts[m[1]], source("main.js"))
+    style = offline_fonts() + "\n" + source("look.css")
+    contents = ("<style>\n" + style + "\n</style>\n" + source("ui.html.in")
+                + "\n<script>\n" + script.replace("</script", "<\\/script") + "\n</script>\n")
+    return source("window.html.in").replace("@@CONTENTS@@", contents)
+
+
 def offline_demo(kind="demo", photos=None):
     base = ASSETS / kind
-    fonts = ASSETS / "demo" / "fonts"
     prefix = "../demo/" if kind == "gallery" else ""
     read = lambda path: path.read_text(encoding="utf-8")
     html = read(base / "index.html")
     for css_file in (prefix + "fonts/pretendard.css", "../web/glassomui.css", kind + ".css"):
-        style = read(base / css_file)
-        if css_file.endswith("pretendard.css"):
-            def embed(match):
-                data = (fonts / match[1]).read_bytes()
-                return "url(data:font/woff2;base64," + base64.b64encode(data).decode("ascii") + ")"
-
-            style = re.sub(r"url\(([\w.-]+\.woff2)\)", embed, style)
-            style = "/*\n" + read(fonts / "OFL.txt") + "\n*/\n" + style
+        style = offline_fonts() if css_file.endswith("pretendard.css") else read(base / css_file)
         html = html.replace(f'<link rel="stylesheet" href="{css_file}">', "<style>\n" + style + "\n</style>")
+
     def embed_photo(match):
         photo = (base / "wallpapers" / match[1]).read_bytes()
         return 'src="data:image/webp;base64,' + base64.b64encode(photo).decode("ascii") + '"'
@@ -86,7 +119,7 @@ def offline_demo(kind="demo", photos=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("platform", choices=["demo", "gallery", *SOURCES])
+    parser.add_argument("platform", choices=["demo", "gallery", "prism", *SOURCES])
     parser.add_argument("destination", type=Path, help="새 HTML 파일 또는 비어 있는 대상 디렉터리")
     parser.add_argument("--photos", type=Path, help="gallery에 넣을 mountain.jpg, city.jpg, forest.jpg가 있는 디렉터리")
     args = parser.parse_args()
@@ -95,10 +128,10 @@ def main():
     dest = args.destination.expanduser().absolute()
     if dest.is_symlink() or dest.resolve().is_relative_to(ASSETS.parent):
         parser.error("스킬 원본 밖의 새 경로를 지정하세요. 심볼릭 링크는 대상이 될 수 없습니다.")
-    if args.platform in ("demo", "gallery"):
+    if args.platform in ("demo", "gallery", "prism"):
         if dest.suffix.lower() != ".html":
             parser.error("예시는 .html 파일 경로를 지정하세요.")
-        body = offline_demo(args.platform, args.photos)
+        body = offline_prism() if args.platform == "prism" else offline_demo(args.platform, args.photos)
         dest.parent.mkdir(parents=True, exist_ok=True)
         with dest.open("x", encoding="utf-8") as stream:
             stream.write(body)
