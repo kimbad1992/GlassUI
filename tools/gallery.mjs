@@ -11,7 +11,7 @@ if(!process.argv[3] || (process.argv[4]&&!motion))throw Error('Usage: node tools
 const url=pathToFileURL(resolve(process.argv[2])).href;
 const target=resolve(process.argv[3]);
 mkdirSync(target);
-const example=fileURLToPath(new URL('../skills/xieca-glass/assets/demo/wallpapers/forest.webp',import.meta.url));
+const example=fileURLToPath(new URL('../skills/glassomui/assets/demo/wallpapers/forest.webp',import.meta.url));
 const browser=await chromium.launch({
   executablePath:process.env.CHROMIUM_PATH||undefined,
   args:['--disable-background-networking','--disable-dev-shm-usage','--host-resolver-rules=MAP * ~NOTFOUND']

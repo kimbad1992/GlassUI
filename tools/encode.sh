@@ -23,4 +23,4 @@ ffmpeg -nostdin -n -loglevel error \
     -threads 2 -framerate 25 -i "$dir/alpine-frames/%04d.png" \
     -threads 2 -framerate 25 -i "$dir/forest-frames/%04d.png" \
     -filter_complex '[0:v][1:v][2:v]concat=n=3:v=1:a=0,format=yuv420p[out]' \
-    -map '[out]' -an -c:v libx264 -crf 16 -threads 4 -movflags +faststart "$dir/GlassUI.mp4"
+    -map '[out]' -an -c:v libx264 -crf 16 -threads 4 -movflags +faststart "$dir/GlassomUI.mp4"

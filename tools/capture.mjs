@@ -14,9 +14,9 @@ const target=resolve(process.argv[2]);
 const requested=process.argv.slice(3);
 const scenes=['skyline','alpine','forest'];
 assert(requested.every(s=>scenes.includes(s)||s==='slider'),'Choose skyline, alpine, forest or slider');
-const skill=fileURLToPath(new URL('../skills/xieca-glass/',import.meta.url));
+const skill=fileURLToPath(new URL('../skills/glassomui/',import.meta.url));
 mkdirSync(target);
-const doc=join(target,'GlassUI.html');
+const doc=join(target,'GlassomUI.html');
 execFileSync(process.env.PYTHON||'python3',[join(skill,'scripts/export.py'),'demo',doc]);
 const html=readFileSync(doc,'utf8');
 const browser=await chromium.launch({

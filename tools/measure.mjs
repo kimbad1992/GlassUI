@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Run only with the local GlassUI demo. No trace files or photos leave the browser.
+// Run only with the local GlassomUI demo. No trace files or photos leave the browser.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
@@ -9,7 +9,7 @@ import {pathToFileURL} from 'node:url';
 const {chromium}=createRequire(resolve('package.json'))(process.env.PLAYWRIGHT_MODULE||'playwright');
 const [file,photo,flag,...extra]=process.argv.slice(2);
 if(!file||!photo||extra.length||(flag!==undefined&&flag!=='--steady'))
-  throw Error('Usage: node tools/measure.mjs GlassUI.html city.jpg [--steady]');
+  throw Error('Usage: node tools/measure.mjs GlassomUI.html city.jpg [--steady]');
 const steady=flag==='--steady';
 const url=pathToFileURL(resolve(file)).href;
 const jpg=readFileSync(photo);
@@ -67,10 +67,15 @@ async function run([device,width,height,deviceScaleFactor]){
     }
   });
   await cdp.send('Tracing.start',{categories:'blink.user_timing,disabled-by-default-display.framedisplayed'});
-  for(const phase of ['scroll','opacity']){
+  for(const phase of ['scroll','opacity','sheet']){
     if(phase==='scroll'&&details.span<24)continue;
+    if(phase==='sheet'){
+      await page.click('#settings');
+      await page.waitForSelector('#sheet-haze');
+      await page.waitForTimeout(650);
+    }
     const counts=await page.evaluate(({phase,steady})=>new Promise(resolve=>{
-      const slider=document.querySelector('#glass');
+      const slider=document.querySelector(phase==='sheet'?'#sheet-haze':'#glass');
       const distance=Math.min(700,document.scrollingElement.scrollHeight-innerHeight);
       // Integer coordinates can repeat around the ends of an eased path.
       // The steady control uses a different setting or pixel at every tick.
@@ -96,6 +101,13 @@ async function run([device,width,height,deviceScaleFactor]){
     }),{phase,steady});
     if(steady)assert.equal(counts.callbackCount,counts.distinct);
     phases.push({phase,...counts});
+    if(phase==='sheet'){
+      const ok=await page.evaluate(()=>document.querySelector('#sheet').open &&
+        document.querySelector('#sheet-haze').value===document.querySelector('#glass').value);
+      assert(ok,'mirrored sheet value');
+      await page.click('#close');
+      await page.waitForTimeout(350);
+    }
     await page.evaluate(()=>{
       scrollTo(0,0);
       const slider=document.querySelector('#glass');

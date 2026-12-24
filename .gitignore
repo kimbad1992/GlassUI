@@ -3,7 +3,7 @@ __pycache__/
 *.py[cod]
 *.log
 .DS_Store
-/GlassUI.html
+/GlassomUI.html
 /STILL.html
 /STILL-photos.html
 /photos/
