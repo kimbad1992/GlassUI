@@ -275,7 +275,7 @@ function mount(root, config={}) {
     }
     bend(1,'base');
     let mask;
-    // 얕은 손잡이에서는 세 광선이 0.2px 안에 모인다. 보이지 않는 분산에 필터 아홉 단계를 쓰지 않는다.
+    // 얕은 손잡이에서는 색 분산으로 어긋나는 폭이 0.1px보다 작다. 보이지 않는 분산에 필터 열 단계를 쓰지 않는다.
     if (split && !knob) {
       bend(1+split,'far');
       bend(1-split,'near');
