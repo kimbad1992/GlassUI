@@ -4,7 +4,12 @@ __pycache__/
 *.log
 .DS_Store
 /GlassUI.html
+/STILL.html
+/STILL-photos.html
+/photos/
 /glass-web/
 /motion/
 /shots/
+/gallery-motion/
+/gallery-shots/
 /artifacts/

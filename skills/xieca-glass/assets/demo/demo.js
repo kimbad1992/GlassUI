@@ -90,6 +90,9 @@ function syncPreferences(from){
   $('#motion').disabled=reduced.matches;
   toggle($('#motion'),glass.motion);orient();
   $('#photo').hidden=route==='lens';
+  syncThemeButton();
+}
+function syncThemeButton(){
   icon($('#theme'),theme==='dark'?'sun':'moon');
   attr($('#theme'),'aria-label',theme==='dark'?'밝은 화면으로 전환':'어두운 화면으로 전환');
 }
@@ -135,11 +138,15 @@ all('[data-go]').forEach(button=>button.onclick=()=>visit(button.dataset.go));
 $('#theme').onclick=event=>{
   stop();
   theme=theme==='dark'?'light':'dark';
-  syncPreferences(event.currentTarget);
+  // 이미 준비한 정적 사진을 다시 전달하면 배경 캐시까지 초기화된다.
+  glass.transition({theme},event.currentTarget);
+  syncThemeButton();
 };
 function open(name,title) {
   stop();$('#heading').textContent=title;
   for(const el of all('.sheet-body>section'))el.hidden=el.id!==name;
+  // Keep the painted viewport width stable while the document is locked.
+  sheet.toggleAttribute('data-scrollbar',document.documentElement.clientWidth<innerWidth);
   sheet.showModal();$('.sheet-body').scrollTop=0;
   glass.refresh();
 }

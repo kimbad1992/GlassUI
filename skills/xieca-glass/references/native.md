@@ -9,6 +9,10 @@ python3 scripts/export.py apple ../glass-apple
 python3 scripts/export.py glsl ../glass-shader
 ```
 
+## 장면과 좌표계
+
+빛이 모이는 방향은 판의 중심이 전체 장면 어디에 놓이는지에 따라 달라진다. Android에서는 그리는 Canvas 크기와 같은 좌표로 세 셰이더를 준비한다. SwiftUI에서는 배경 레이어 전체의 경계와 그 안의 판 영역을 전달한다. GLSL의 `uvRect`는 원점과 부호 있는 크기다. 텍스처의 위아래가 뒤집혔으면 세로 크기에도 그 부호를 적용한다. 판 너머를 읽는 원형에 잘린 사진 한 조각을 넘기면 외부 풍경이 휘어 들어오지 않는다.
+
 ## 공통 계약
 
 | 역할 | Java / Swift | 배경 입력 |
@@ -38,6 +42,8 @@ glass.draw(canvas, bounds, 0, 50, GlassOptics.Role.PANE,
            highContrast, reduceTransparency, true);
 // 이후 라벨과 포커스 표시를 그린다.
 ```
+
+API 33 이상에서 비트맵을 입력으로 쓰는 경우 각 `BitmapShader`에 `setFilterMode(BitmapShader.FILTER_MODE_LINEAR)`를 설정한다. 확대되는 가장자리에서 원본 화소 사이를 보간한다.
 
 조작부마다 입력이 다르면 렌더러를 구분하거나 적절한 장면으로 갱신한다. `supportsRefraction()`은 엔진 준비 여부를 반환한다. 실제 Canvas의 하드웨어 가속 여부도 확인한다. Compose는 `drawWithContent`나 별도 배경 노드에서 같은 좌표계의 배경과 도형을 그린 다음 접근 가능한 컨트롤을 올린다. 부모 앱의 모션, 접근성, 터치 영역, 선택 상태 처리를 유지한다.
 
@@ -81,4 +87,4 @@ struct ReadingPanel: View {
 
 ## 검증 범위
 
-[광학 검사](optics.md)의 대각선과 단색, 움직이는 광원을 사용한다. Android는 SDK 36으로 Java 코드를 컴파일하고 Skia에서 셰이더를 실행했다. 같은 합성 입력으로 OpenGL ES용 셰이더의 WebGL 2 결과와 비교했다. 이 시험은 실제 Android 기기의 그래픽 드라이버, SwiftUI·Metal의 Xcode 빌드, iPhone에서의 렌더링을 포함하지 않는다. 해당 타깃에서 빌드 및 실기기 확인 후 지원 범위를 기록한다.
+[광학 검사](optics.md)의 대각선과 단색, 움직이는 광원을 사용한다. Android는 SDK 36으로 Java 코드를 컴파일하고 Skia에서 셰이더를 실행했다. Android 16 에뮬레이터에서도 하드웨어 가속 Canvas에서 AGSL이 활성화되고 사진과 유리판이 렌더링되는 것을 확인했다. 같은 합성 입력으로 OpenGL ES용 셰이더의 WebGL 2 결과와 비교했다. 이 시험은 실제 Android 기기의 그래픽 드라이버, SwiftUI·Metal의 Xcode 빌드, iPhone에서의 렌더링을 포함하지 않는다. 해당 타깃에서 빌드 및 실기기 확인 후 지원 범위를 기록한다.

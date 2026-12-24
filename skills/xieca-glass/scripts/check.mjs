@@ -140,6 +140,66 @@ async function optics(mode) {
   await p.close();
 }
 
+// Use the renderer's output, not the displacement formula, as the oracle for incremental updates.
+async function incremental(mode) {
+  const p=await page(680,440,mode);
+  await p.goto('about:blank');
+  await p.addStyleTag({path:asset('xieca.css')});
+  await p.addScriptTag({path:asset('xieca.js')});
+  const result=await p.evaluate(()=>{
+    const root=document.createElement('main');
+    root.style.cssText='width:620px;height:380px;position:relative;overflow:hidden';
+    document.body.append(root);
+    const plate=document.createElement('section');
+    plate.dataset.xgPane='';
+    plate.style.cssText='position:absolute;left:38px;width:310px;height:212px;border-radius:34px';
+    const disk=document.createElement('aside');
+    disk.dataset.xgPane='circle';
+    disk.style.cssText='position:absolute;top:75px;left:419px;width:86px;height:86px';
+    root.append(plate,disk);
+    let paints=0,shift=0;
+    const scene=(c,w,h)=>{
+      paints++;
+      c.fillStyle='#192638';c.fillRect(0,0,w,h);
+      for(let x=shift-20;x<w;x+=22){
+        c.fillStyle=x%44<22?'#09afd9':'#f8d466';c.fillRect(x,0,8,h);
+      }
+      c.fillStyle='#ee235f';
+      for(let y=20;y<h;y+=47)c.fillRect(0,y,w,6);
+    };
+    const api=XiecaGlass.mount(root,{local:true,theme:'dark',background:scene,opacity:28});
+    const canvas=document.createElement('canvas'),src=root.querySelector('.xg-surface');
+    canvas.width=src.width;canvas.height=src.height;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    const read=()=>{
+      api.render();
+      ctx.drawImage(src,0,0);
+      return ctx.getImageData(0,0,canvas.width,canvas.height).data;
+    };
+    let worst=0,restores=0;
+    for(const y of [0,1.5,12,56.25,151,211,195.75,1,-37,-80,-254,53]){
+      plate.style.top=y+'px';
+      const before=paints,partial=read();
+      if(paints!==before)restores++;
+      api.invalidate();
+      const full=read();
+      for(let i=0;i<full.length;i++)worst=Math.max(worst,Math.abs(full[i]-partial[i]));
+    }
+    const a=read();
+    shift=11;
+    api.invalidate();
+    const b=read(),changed=a.some((v,i)=>Math.abs(v-b[i])>50);
+    const ctxBytes=read();
+    const stable=b.every((v,i)=>v===ctxBytes[i]);
+    api.destroy();
+    return {worst,restores,changed,stable,surfaces:root.querySelectorAll('canvas').length};
+  });
+  assert(result.worst<=1,JSON.stringify(result));
+  assert(result.changed && result.stable && !result.restores && !result.surfaces,JSON.stringify(result));
+  console.log('Incremental updates',mode||'default',result);
+  await p.close();
+}
+
 async function trackProfile(input) {
   await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
   const host=input.parentElement;
@@ -205,6 +265,44 @@ async function demoFlow(width,height,mode='') {
   await p.waitForFunction(()=>!document.querySelector('#gallery').disabled);
   assert.equal(await render(),'lens');
   await fit(p,'home');
+  await p.waitForFunction(()=>!document.querySelector('.xg-previous'));
+  await p.evaluate(()=>Promise.allSettled(document.getAnimations()
+    .filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished)));
+  await settled(p);
+  const idle=await p.evaluate(async()=>{
+    const counts={hidden:0,requested:0};
+    const observer=new MutationObserver(list=>{counts.hidden+=list.length});
+    observer.observe(document.querySelector('#app'),{subtree:true,attributes:true,attributeFilter:['hidden']});
+    const orig=window.requestAnimationFrame;
+    window.requestAnimationFrame=fn=>{counts.requested++;return orig.call(window,fn)};
+    try{
+      await new Promise(done=>setTimeout(done,220));
+      return counts;
+    }finally{window.requestAnimationFrame=orig;observer.disconnect()}
+  });
+  assert.deepEqual(idle,{hidden:0,requested:0},'A hidden tab or idle control restarted drawing: '+JSON.stringify(idle));
+  if(await q('#app').getAttribute('data-xg-engine')==='webgl2'){
+    // Compare two visits to the same theme, including a forced trip to
+    // the other one. Re-entering a cached theme must not sample the photo.
+    await p.evaluate(()=>{
+      const prototype=CanvasRenderingContext2D.prototype;
+      const original=prototype.drawImage;
+      window.sceneReads=0;
+      prototype.drawImage=function(source,...args){
+        if(source instanceof HTMLImageElement&&source.naturalWidth>300)window.sceneReads++;
+        return original.call(this,source,...args);
+      };
+      window.releaseReadCounter=()=>{prototype.drawImage=original};
+    });
+    await click('#theme');
+    await p.waitForFunction(()=>!document.querySelector('.xg-previous'));
+    const reads=await p.evaluate(()=>window.sceneReads);
+    await click('#theme');
+    await p.waitForFunction(()=>!document.querySelector('.xg-previous'));
+    assert.equal(await q('#app').getAttribute('data-xg-theme'),'dark');
+    assert.equal(await p.evaluate(()=>window.sceneReads),reads,'Returning to a cached theme resampled the image');
+    await p.evaluate(()=>window.releaseReadCounter());
+  }
   await click('[data-device=desk]');
   assert.equal(await q('[data-device=desk]').getAttribute('aria-pressed'),'true');
   await click('#detail');
@@ -319,6 +417,7 @@ try {
     args:['--disable-background-networking','--disable-dev-shm-usage','--host-resolver-rules=MAP * ~NOTFOUND']
   });
   await optics('');await optics('cpu');
+  await incremental('');await incremental('cpu');
   await demoFlow(320,688);
   await demoFlow(393,844,'cpu');
   await demoFlow(1440,900);

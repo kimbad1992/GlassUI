@@ -1,17 +1,31 @@
 # GlassUI
 
-유리판을 끌면 뒤에 있는 빌딩의 수직선이 휘고, 빛을 옮기면 가장자리의 색도 함께 이동합니다. **Xieca Glass**의 웹 렌더러, 앱용 셰이더, 디자인 규칙과 검사 도구를 담은 Codex 스킬입니다.
+**Xieca Glass**는 웹과 앱에 배경이 굴절되는 유리를 적용하는 Codex 스킬입니다. 유리판을 옮기면 안쪽의 건물과 교량이 휘고, 가장자리에 모이는 빛은 사진의 색과 밝기를 따라갑니다. 글자와 아이콘은 그대로 읽을 수 있습니다.
 
-[단일 HTML 내려받기](https://github.com/kimbad1992/GlassUI/releases/latest/download/GlassUI.html) · [도시·설산·숲길 영상](https://github.com/kimbad1992/GlassUI/releases/latest/download/GlassUI.mp4) · [스킬 ZIP](https://github.com/kimbad1992/GlassUI/releases/latest/download/xieca-glass.zip) · [디자인 규칙](skills/xieca-glass/references/design.md)
+[사진으로 체험하기](https://github.com/kimbad1992/GlassUI/releases/latest/download/STILL.html) · [18초 영상](https://github.com/kimbad1992/GlassUI/releases/latest/download/STILL.mp4) · [앱 예제](https://github.com/kimbad1992/GlassUI/releases/latest/download/GlassUI.html) · [스킬 ZIP](https://github.com/kimbad1992/GlassUI/releases/latest/download/xieca-glass.zip) · [디자인 규칙](skills/xieca-glass/references/design.md)
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="skills/xieca-glass/references/images/showcase.png">
-  <img src="media/skyline.webp" width="896" alt="해 질 무렵 도시의 건물과 교량 위에서 움직이는 유리. 중앙의 글자는 고정되고 배경의 선만 휜다.">
+  <source media="(prefers-reduced-motion: reduce)" srcset="media/photo-city-desktop.png">
+  <img src="media/city.webp" width="900" alt="뉴욕의 실제 사진 위에서 움직이는 원형 유리. 고층 건물의 수직선과 다리의 케이블이 유리 가장자리를 따라 휜다.">
 </picture>
 
-**모든 UI는 Chromium 실행 화면입니다.** 풍경 배경 세 장은 이미지 생성 도구로 제작했습니다. 유리의 형상과 반사, 조작부, 글자는 예제를 실행해 캡처했습니다. [25.2초 영상](https://github.com/kimbad1992/GlassUI/releases/latest/download/GlassUI.mp4)은 세 장면에서 재생 버튼을 눌러 40ms 간격으로 기록한 630프레임입니다.
+**Chromium에서 실행한 화면입니다.** 위 영상은 [뉴욕 사진 위의 전체 화면](media/photo-city-desktop.png)에서 유리판을 드래그하는 영역을 보여 줍니다. [전체 영상](https://github.com/kimbad1992/GlassUI/releases/latest/download/STILL.mp4)에서 세 가지 모양이 사진에 따라 빛을 모으는 모습을 비교할 수 있습니다.
 
-## 직접 움직여 보기
+## 같은 유리, 다른 풍경
+
+| 모레인 호수 · 캡슐 | 뉴욕 · 원형 | 레드우드 숲 · 둥근 사각형 |
+| :---: | :---: | :---: |
+| ![캡슐의 양 끝으로 모이는 능선](media/photo-mountain.png) | ![원형 유리 안에서 휘는 건물](media/photo-city.png) | ![밝은 테마의 둥근 모서리로 모이는 햇빛](media/photo-forest.png) |
+
+[STILL.html](https://github.com/kimbad1992/GlassUI/releases/latest/download/STILL.html)을 내려받아 브라우저에서 엽니다. 사진 원본 세 장과 글꼴이 포함된 약 39 MiB의 단일 파일입니다.
+
+1. **도시**를 고르고 유리판을 창문이나 다리 위로 끕니다. 유리판을 누르면 캡슐, 원형, 둥근 사각형으로 모양이 바뀝니다. 방향키로 옮기거나 **중앙**으로 되돌릴 수도 있습니다.
+2. **불투명도**를 움직여 배경과 유리의 농도를 바꿉니다. 시작값은 28%입니다. 곡률과 색 분산은 모양과 그 자리의 빛에 맞춰 바뀝니다.
+3. **내 사진**을 누르면 이 기기의 사진을 현재 탭에서 시험할 수 있습니다. 사진을 업로드하거나 저장하지 않습니다.
+
+촬영자는 [Farwestern · 모레인 호수](https://commons.wikimedia.org/wiki/File%3AMoraine_Lake_Panorama.jpg), [Luca Bravo · 맨해튼 브리지](https://commons.wikimedia.org/wiki/File%3AManhattan_Bridge_sunset._%28Unsplash%29.jpg), [Shawn Miller · 미국 의회도서관 · 레드우드 숲](https://commons.wikimedia.org/wiki/File%3AGrove_of_redwood_trees_in_Redwood_National_and_State_Parks%2C_June_24%2C_2024.jpg)입니다. Wikimedia Commons에 표시된 원본의 이용 조건은 순서대로 퍼블릭 도메인, CC0, CC0입니다.
+
+## 앱에서 직접 움직여 보기
 
 1. [GlassUI.html](https://github.com/kimbad1992/GlassUI/releases/latest/download/GlassUI.html)을 저장하고 브라우저에서 엽니다. 글꼴과 풍경이 파일 안에 있어 서버 없이 실행됩니다.
 2. **빛 실험 → 풍경 위에서 굴절 보기**에서 유리를 끌거나 재생을 누릅니다. 좌우 버튼으로 도시, 설산, 숲길을 바꿀 수 있습니다.
@@ -25,7 +39,7 @@
 
 손잡이가 움직이는 동안 진행선의 중심과 끝을 같은 좌표에 맞춥니다. 곡면에 들어가는 지점에서 확대율을 천천히 바꿔 경계에 단차가 생기지 않게 합니다. [22% 정지 화면](media/slider-idle.png)과 [47% 드래그 화면](skills/xieca-glass/references/images/slider.png)을 확대해 보세요.
 
-## 풍경 위의 앱
+## 기기 제어와 할 일 예제
 
 | 도시 · 우리 집 | 설산 · 오늘 | 숲길 · 우리 집 |
 | :---: | :---: | :---: |
@@ -34,6 +48,23 @@
 [숲길의 밝은 테마](media/forest-light.png) · [넓은 화면의 두 열 배치](skills/xieca-glass/references/images/desktop.png) · [풍경과 조작부 전체 화면](skills/xieca-glass/references/images/showcase.png)
 
 기기 상태와 할 일은 예시 데이터입니다. **배경 선택 → 내 사진 선택**으로 로컬 사진을 넣어 볼 수 있습니다. 사진과 변경한 값은 창을 닫으면 사라집니다.
+
+이 앱 예제의 도시·설산·숲길 배경은 이미지 생성 도구로 만든 일러스트입니다. 유리와 조작부는 같은 웹 렌더러를 실행해 캡처했습니다.
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="skills/xieca-glass/references/images/showcase.png">
+  <img src="media/skyline.webp" width="896" alt="도시 일러스트 위에서 움직이는 유리판과 또렷하게 유지되는 글자">
+</picture>
+
+[일러스트 배경 3종 영상 · 25.2초](https://github.com/kimbad1992/GlassUI/releases/latest/download/GlassUI.mp4)
+
+## 어디에서 빨라졌나요?
+
+WebGL 2에서 넓은 판의 평면과 곡면을 나눠 그립니다. 스크롤할 때 그대로인 평면을 재사용하고 변하는 가장자리와 지나간 자리만 다시 계산합니다. 작은 정적 장면은 여유 시간에 반대 테마도 미리 준비합니다.
+
+도시 사진을 쓴 대시보드에서 휴대폰 크기의 홈 스크롤은 33.7 → 98.2fps, 설정 창의 테마 전환은 12.1 → 104.9fps로 개선됐습니다. PC 크기의 홈 스크롤은 106.4 → 104.8fps였습니다. 각각 120Hz 가상 화면에서 측정한 회차별 평균의 중앙값입니다.
+
+**휴대폰 크기에서 테마가 표시되기까지 중앙값 32ms가 걸렸고, 불투명도를 드래그할 때 가장 느린 1초에 52프레임이 표시됐습니다.** 20ms 이내 표시와 최저 60fps 목표에 미달한 구간이 있습니다. 165Hz 화면에서는 일부 동작이 120fps를 넘겼습니다. [측정 조건과 느린 구간](MEASUREMENTS.md)에서 공개 앱 예제와 대시보드의 전후 비교, Android 가상 단말 결과를 각각 볼 수 있습니다.
 
 ## Codex에서 사용하기
 
@@ -72,13 +103,16 @@ fi
 ```sh
 python3 skills/xieca-glass/scripts/export.py demo GlassUI.html
 python3 skills/xieca-glass/scripts/export.py web glass-web
+python3 skills/xieca-glass/scripts/export.py gallery STILL.html
 ```
 
 `web` 대신 `android`, `apple`, `glsl`을 지정하면 해당 플랫폼 파일만 복사합니다. 예제 글꼴만 가져올 때는 `fonts`를 사용합니다.
 
+기본 `gallery`는 예제 일러스트를 씁니다. 릴리스와 같은 사진을 쓰려면 위 출처에서 내려받은 **원본**을 `photos/mountain.jpg`, `photos/city.jpg`, `photos/forest.jpg`로 두고 `python3 skills/xieca-glass/scripts/export.py gallery STILL-photos.html --photos photos`를 실행합니다. 이 명령은 **원본 파일과 메타데이터**를 HTML에 포함합니다. 개인 사진은 실행 화면의 **내 사진**으로 확인하세요.
+
 ## 캡처와 검증 재현하기
 
-Node.js와 Playwright의 Chromium을 사용합니다. 영상 인코딩에는 FFmpeg의 `libwebp_anim`과 `libx264`가 필요합니다. 캡처 폴더는 새 경로로 지정합니다.
+Node.js와 Playwright의 Chromium을 사용합니다. 마지막 세 명령에는 위에서 내보낸 사진 갤러리 파일이 필요합니다. 영상 인코딩에는 FFmpeg의 `libwebp_anim`과 `libx264`가 필요합니다. 캡처 폴더는 새 경로로 지정합니다.
 
 ```sh
 npm install --no-save --package-lock=false playwright
@@ -87,12 +121,28 @@ node skills/xieca-glass/scripts/check.mjs
 node tools/capture.mjs shots
 node tools/capture.mjs motion skyline alpine forest slider
 bash tools/encode.sh motion
+node tools/gallery.mjs STILL-photos.html gallery-shots
+node tools/gallery.mjs STILL-photos.html gallery-motion --motion
+bash tools/encode-gallery.sh gallery-motion
 ```
 
-[촬영 도구](tools/capture.mjs)는 예제의 버튼, 키보드와 마우스 입력으로 장면을 만듭니다. [인코딩 도구](tools/encode.sh)는 브라우저 프레임을 WebP와 무음 MP4로 묶습니다. 영상은 일정한 간격으로 샘플링한 결과이며 기기의 실시간 성능 측정치는 아닙니다.
+[앱](tools/capture.mjs)과 [갤러리](tools/gallery.mjs) 촬영 도구는 예제의 버튼, 키보드와 마우스 입력으로 장면을 만듭니다. [앱](tools/encode.sh)과 [갤러리](tools/encode-gallery.sh) 인코딩 도구는 브라우저 프레임을 WebP와 무음 MP4로 묶습니다. 영상은 일정한 간격으로 샘플링한 결과이며 기기의 실시간 성능 측정치는 아닙니다.
 
 - [자동 검사](skills/xieca-glass/scripts/check.mjs)는 색 분산을 꺼도 남는 굴절, 광원 이동, 단색의 중립성, 손잡이 경계, 터치 입력, 화면 맞춤과 접근성 설정 복원을 확인합니다.
-- 웹 예제는 Chromium과 Linux의 WebKitGTK에서 확인했습니다. Android 코드는 Java로 컴파일했고 AGSL은 Skia에서 실행해 WebGL 2 결과와 대조했습니다. 실제 Android와 iPhone, Safari, Xcode에서의 SwiftUI·Metal 빌드는 별도 확인이 필요합니다.
+- 웹 예제는 Chromium과 Linux의 WebKitGTK에서 확인했습니다. Android 코드는 SDK 36으로 컴파일하고 에뮬레이터에서 AGSL 출력을 확인했습니다. 추가로 Skia와 WebGL 2 결과를 대조했습니다. 실제 Android와 iPhone, Safari, Xcode에서의 SwiftUI·Metal 빌드는 별도 확인이 필요합니다.
+
+### 내 화면의 성능 재기
+
+Chromium을 띄울 수 있는 환경에서 아래 명령을 실행합니다. 새 창을 전면에 두면 [측정 도구](tools/measure.mjs)가 도시 사진을 로컬로 열어 스크롤, 불투명도와 테마 전환을 시험합니다. 창 크기와 배율, 표시 프레임 간격, 클릭부터 첫 표시까지 걸린 시간을 표준 출력에 기록합니다. 사진이나 브라우저 원본 기록을 전송하지 않습니다.
+
+```sh
+node tools/measure.mjs GlassUI.html photos/city.jpg
+node tools/measure.mjs GlassUI.html photos/city.jpg --steady
+```
+
+기본 시험은 왕복 끝에서 천천히 방향을 바꿉니다. 정수 위치가 여러 번 같으면 브라우저가 새 화면을 표시하지 않을 수 있습니다. `--steady`는 매번 다른 스크롤 위치와 불투명도를 입력하며 테마 전환은 건너뜁니다. `callbackCount`는 콜백 수, `distinct`는 첫 값과 직전 값에서 달라진 입력의 수, `count`는 브라우저가 표시한 프레임 수입니다.
+
+[실측 결과와 해석](MEASUREMENTS.md)에서 두 시험의 결과, 기록되지 않은 짧은 클릭과 가상 화면의 한계를 확인할 수 있습니다.
 
 ## 글꼴과 배포
 

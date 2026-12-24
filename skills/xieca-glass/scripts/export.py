@@ -2,6 +2,8 @@
 """프로젝트에 필요한 파일만 복사하거나 외부 의존성이 없는 HTML 예시를 만든다."""
 import argparse
 import base64
+import hashlib
+import json
 from pathlib import Path
 import re
 import shutil
@@ -15,19 +17,57 @@ SOURCES = {
 }
 
 
-def offline_demo():
-    base = ASSETS / "demo"
+SCENES = [
+    ("mountain", "Moraine Lake", "BANFF", "Farwestern",
+     "https://commons.wikimedia.org/wiki/File%3AMoraine_Lake_Panorama.jpg",
+     "75400e86ae81a2d95cde10328b29d2cfdc0ff3684c27a3b2ab8db4d26260ee0a"),
+    ("city", "Manhattan Bridge", "NEW YORK", "Luca Bravo",
+     "https://commons.wikimedia.org/wiki/File%3AManhattan_Bridge_sunset._%28Unsplash%29.jpg",
+     "212a7099b8a88d81cfb9f6b7878f3fd69e2f8f660cbc5aabdea0006edf038cfe"),
+    ("forest", "Redwoods", "CALIFORNIA", "Shawn Miller · Library of Congress",
+     "https://commons.wikimedia.org/wiki/File%3AGrove_of_redwood_trees_in_Redwood_National_and_State_Parks%2C_June_24%2C_2024.jpg",
+     "64029e80f31655f57abd2613dae268ce93a261872b377714ed3bf80f71afb573"),
+]
+
+
+def gallery_script(script, photos):
+    if not photos:
+        def image(match):
+            payload = (ASSETS / "demo" / "wallpapers" / match[1]).read_bytes()
+            return "data:image/webp;base64," + base64.b64encode(payload).decode("ascii")
+        return re.sub(r"\.\./demo/wallpapers/([\w.-]+\.webp)", image, script)
+    scenes = []
+    for key, title, place, by, url, sha in SCENES:
+        payload = (photos / (key + ".jpg")).read_bytes()
+        if not payload.startswith(b"\xff\xd8"):
+            raise ValueError(f"{key}.jpg 파일이 JPEG가 아닙니다.")
+        entry = {"src": "data:image/jpeg;base64," + base64.b64encode(payload).decode("ascii")}
+        if hashlib.sha256(payload).hexdigest() == sha:
+            entry.update(title=title, place=place, by=by, url=url)
+        else:
+            # 외부에서 받은 파일에 예시 사진 작가의 이름을 붙이지 않는다.
+            entry.update(title=key.title(), place="LOCAL", bundled=True)
+        scenes.append(entry)
+    start = script.index("const scenes = [")
+    end = script.index("];", start) + 2
+    return script[:start] + "const scenes = " + json.dumps(scenes) + ";" + script[end:]
+
+
+def offline_demo(kind="demo", photos=None):
+    base = ASSETS / kind
+    fonts = ASSETS / "demo" / "fonts"
+    prefix = "../demo/" if kind == "gallery" else ""
     read = lambda path: path.read_text(encoding="utf-8")
     html = read(base / "index.html")
-    for css_file in ("fonts/pretendard.css", "../web/xieca.css", "demo.css"):
+    for css_file in (prefix + "fonts/pretendard.css", "../web/xieca.css", kind + ".css"):
         style = read(base / css_file)
-        if css_file.startswith("fonts/"):
+        if css_file.endswith("pretendard.css"):
             def embed(match):
-                data = (base / "fonts" / match[1]).read_bytes()
+                data = (fonts / match[1]).read_bytes()
                 return "url(data:font/woff2;base64," + base64.b64encode(data).decode("ascii") + ")"
 
             style = re.sub(r"url\(([\w.-]+\.woff2)\)", embed, style)
-            style = "/*\n" + read(base / "fonts/OFL.txt") + "\n*/\n" + style
+            style = "/*\n" + read(fonts / "OFL.txt") + "\n*/\n" + style
         html = html.replace(f'<link rel="stylesheet" href="{css_file}">', "<style>\n" + style + "\n</style>")
     def embed_photo(match):
         photo = (base / "wallpapers" / match[1]).read_bytes()
@@ -35,24 +75,30 @@ def offline_demo():
 
     html = re.sub(r'src="wallpapers/([\w.-]+\.webp)"', embed_photo, html)
     scripts = []
-    for js_file in ("../web/xieca.js", "demo.js"):
+    for js_file in ("../web/xieca.js", kind + ".js"):
         html = html.replace(f'<script defer src="{js_file}"></script>', "")
-        scripts.append("<script>\n" + read(base / js_file).replace("</script", "<\\/script") + "\n</script>")
+        js = read(base / js_file)
+        if js_file == "gallery.js":
+            js = gallery_script(js, photos)
+        scripts.append("<script>\n" + js.replace("</script", "<\\/script") + "\n</script>")
     return html.replace("</body>", "\n".join(scripts) + "\n</body>")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("platform", choices=["demo", *SOURCES])
+    parser.add_argument("platform", choices=["demo", "gallery", *SOURCES])
     parser.add_argument("destination", type=Path, help="새 HTML 파일 또는 비어 있는 대상 디렉터리")
+    parser.add_argument("--photos", type=Path, help="gallery에 넣을 mountain.jpg, city.jpg, forest.jpg가 있는 디렉터리")
     args = parser.parse_args()
+    if args.photos and args.platform != "gallery":
+        parser.error("--photos는 gallery에만 쓸 수 있습니다.")
     dest = args.destination.expanduser().absolute()
     if dest.is_symlink() or dest.resolve().is_relative_to(ASSETS.parent):
         parser.error("스킬 원본 밖의 새 경로를 지정하세요. 심볼릭 링크는 대상이 될 수 없습니다.")
-    if args.platform == "demo":
+    if args.platform in ("demo", "gallery"):
         if dest.suffix.lower() != ".html":
             parser.error("예시는 .html 파일 경로를 지정하세요.")
-        body = offline_demo()
+        body = offline_demo(args.platform, args.photos)
         dest.parent.mkdir(parents=True, exist_ok=True)
         with dest.open("x", encoding="utf-8") as stream:
             stream.write(body)
@@ -74,6 +120,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except OSError as exc:
+    except (OSError, ValueError) as exc:
         print(f"복사하지 못했습니다. {exc}", file=sys.stderr)
         sys.exit(1)

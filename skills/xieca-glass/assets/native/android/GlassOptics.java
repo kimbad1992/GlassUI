@@ -52,7 +52,7 @@ public final class GlassOptics {
         if (reduceTransparency || !ready) {
             paint.setColor(darkInk ? Color.rgb(237,244,253) : Color.rgb(20,38,63));
         } else if (engine != null && canvas.isHardwareAccelerated()) {
-            paint.setShader(engine.bind(bounds, density, r, amount, role, highContrast));
+            paint.setShader(engine.bind(canvas, bounds, density, r, amount, role, highContrast));
         } else {
             final boolean nested = role == Role.SELECTION || role == Role.KNOB;
             paint.setShader(nested || amount == 0 ? sharp : mist);
@@ -74,6 +74,7 @@ public final class GlassOptics {
             uniform shader mist;
             uniform shader illumination;
             uniform float4 paneRect;
+            uniform float2 sceneSize;
             uniform float density;
             uniform float corner;
             uniform float veil;
@@ -113,7 +114,27 @@ public final class GlassOptics {
                 float sweep=pane?
                   along*(0.32-0.12*along*along)+(0.24+0.29*f)*n.x*n.y+(n.y*n.y-n.x*n.x)*(-0.015-0.34*f*f*f)
                   :along*(0.82-0.28*along*along)+(0.20+0.28*f)*n.x*n.y+(n.y*n.y-n.x*n.x)*(0.22-0.40*f);
-                if(bubble)offset*=0.80;
+                // Locate the optical axis in the entire scene. Child controls use local coordinates.
+                float2 view=(2.0*paneRect.xy+paneRect.zw)/max(sceneSize,float2(1.0))-1.0;
+                if(!pane)view=float2(0.0);
+                view*=inversesqrt(1.0+dot(view,view));
+                float angle=dot(view,float2(0.32,-0.18));
+                float2 lightDir=float2(0.56-0.83*angle,0.83+0.56*angle)*inversesqrt(1.0+angle*angle);
+                float stretch=(size.x-size.y)/(size.x+size.y);
+                float plate=1.0-2.0*r/min(size.x,size.y);
+                float tilt=dot(n,view), skew=dot(tangent,view);
+                float shoulder=4.0*f*(1.0-f), diagonal=2.0*n.x*n.y;
+                float turn=bubble?1.0:smoothstep(0.0,1.0,1.38*along*along+diagonal*diagonal);
+                if(bubble){
+                  offset*=0.80*(1.0+(0.10*diagonal-0.29*tilt)*(0.42+0.58*shoulder));
+                  sweep+=(0.48*skew-0.20*diagonal)*(0.34+0.66*shoulder);
+                }else{
+                  float end=max(0.0,stretch*(n.x*n.x-n.y*n.y));
+                  float fold=turn*(0.45+0.55*shoulder);
+                  offset*=1.0+shoulder*(0.26*turn+0.14*end-0.21*turn*tilt-plate*(0.52-0.28*tilt));
+                  sweep+=fold*(0.54*skew-0.62*along+0.36*diagonal*stretch)+0.21*end*shoulder
+                    +plate*shoulder*(0.54*skew+0.34*along-0.46*tilt);
+                }
                 float2 ray=(n+tangent*sweep)*inversesqrt(1.0+sweep*sweep)*(bubble?-offset:offset);
                 if(selection)ray+=a*0.13;
                 // A shallow aspheric knob holds the axes still and meets the rail tangentially.
@@ -139,52 +160,69 @@ public final class GlassOptics {
                 rgb=mix(rgb,float3(251.0,251.0,254.0)/255.0,coat);
                 if(f>0.0){
                   float line=exp(-d/0.52);
-                  float spec=pow(min(1.0,abs(dot(n,float2(0.56,0.83))+along*0.28)),5.0);
-                  float gleam=clamp(0.1+spec*0.92+step(0.4,-n.y)*0.26,0.0,1.0);
+                  float spec=pow(min(1.0,abs(dot(n,lightDir)+along*0.28)),5.0);
+                  float gleam=clamp(0.1+spec*0.92+smoothstep(0.15,0.65,-n.y)*0.26,0.0,1.0);
                   float insetShade=exp(-abs(d-1.04)/2.08)*(0.038+0.057*max(n.y,0.0));
                   float shine=line*gleam+0.099*spec*f*f+0.036*(1.0-n.y)*f;
                   if(selection||knob)shine+=max(n.y,0.0)*pow(f,6.0)*0.21;
                   rgb*=1.0-line*(1.0-gleam)*0.37-smoothstep(0.0,1.0,f*1.65)*0.045*(1.0-spec)-insetShade;
                   rgb=mix(rgb,float3(1.0),clamp(shine,0.0,1.0));
-                  if(pane&&power>0.0&&d<11.86){
+                  if(pane&&power>0.0&&d<19.0){
                     float3 LUMA=float3(0.23,0.64,0.13);
-                    float2 lobe=ray/max(offset,0.001)*clamp(r*0.39,6.0,19.0)*(0.37+0.63*f);
+                    float path=min(r*0.90,36.0)*(0.26+f*f*(0.52+0.42*turn));
+                    float2 outerAt=p+(n+tangent*sweep)*path;
+                    float3 outer=readLight(outerAt);
                     float3 mid=readLight(q);
-                    float3 nearRay=readLight(q+lobe);
-                    float3 farRay=readLight(q-lobe);
-                    float2 tangentLobe=float2(-lobe.y,lobe.x)*0.73;
-                    float3 leftRay=readLight(q+tangentLobe);
-                    float3 rightRay=readLight(q-tangentLobe);
-                    float3 front=readLight(p);
-                    float3 across=max(abs(leftRay-mid),abs(rightRay-mid));
-                    float3 axial=max(abs(nearRay-mid),abs(farRay-mid));
-                    float side=0.68*smoothstep(0.0,0.20,max(across.r,max(across.g,across.b))-max(axial.r,max(axial.g,axial.b)));
-                    nearRay=mix(nearRay,leftRay,side);
-                    farRay=mix(farRay,rightRay,side);
-                    float3 low=min(min(front,mid),min(farRay,nearRay));
-                    float3 high=max(max(front,mid),max(farRay,nearRay));
-                    float3 span=high-low;
-                    float strength=smoothstep(0.006,0.138,max(span.r,max(span.g,span.b)));
-                    float chroma=smoothstep(0.04,0.26,max(mid.r,max(mid.g,mid.b))-min(mid.r,min(mid.g,mid.b)));
-                    float3 split=float3(farRay.r-mid.r,0.0,nearRay.b-mid.b);
-                    split+=float3(dot(farRay-mid,LUMA),0.0,dot(nearRay-mid,LUMA))*0.90;
-                    float4 light=float4(dot(nearRay,LUMA),dot(farRay,LUMA),dot(mid,LUMA),dot(front,LUMA));
-                    float flux=max(max(light.x,light.y),max(light.z,light.w))-min(min(light.x,light.y),min(light.z,light.w));
-                    float transmittance=0.12+0.88*smoothstep(0.10,0.50,flux/max(0.003,max(span.r,max(span.g,span.b))));
-                    float gain=power*strength*(0.16+0.84*chroma)*transmittance;
-                    float band=peak((d-1.97)/3.93);
-                    float3 radiance=max(float3(0.0),mid-0.46*low);
-                    float3 dispersed=clamp(mid+0.59*radiance+2.20*split,0.0,1.0);
-                    rgb=mix(rgb,max(rgb*0.74,dispersed),gain*band*0.92);
-                    float focus=clamp(dot(mid-0.5*(nearRay+farRay),LUMA)*4.0,0.0,1.0);
-                    float3 ridge=max(mid-0.5*(nearRay+farRay),float3(0.0));
-                    float pool=peak((d-2.12)/9.7);
-                    float3 energy=pool*(gain*(0.70*max(float3(0.0),mid-front)+1.72*ridge)+chroma*power*focus*0.42*mid*transmittance);
-                    rgb+=(1.0-rgb)*energy/(0.64+energy);
-                    rgb=mix(rgb,float3(1.0),gain*peak((d-0.68)/1.42)*(0.14+0.50*focus));
-                    // 광원과 무관하게 남는 흰 반사도 주변 밝기를 따른다.
-                    float white=power*spec*(0.38+0.48*dot(high,LUMA))*(0.71+0.29*strength);
-                    rgb=mix(rgb,float3(1.0),white*(0.84*peak((d-0.80)/1.35)+0.16*peak((d-1.32)/6.0)));
+                    float3 difference=abs(outer-mid);
+                    float edgeSpan=max(difference.r,max(difference.g,difference.b));
+                    float slope=abs(dot(outer-mid,LUMA));
+                    float reflection=power*peak(d/max(0.001,min(19.0,r*0.72)))*(0.28+0.56*turn)
+                      *smoothstep(0.025,0.245,edgeSpan)*smoothstep(0.18,0.50,slope/max(0.003,edgeSpan));
+                    rgb=mix(rgb,outer,reflection);
+                    float crest=4.0*veil*(1.0-veil)*power*peak((d-3.0)/16.0)*smoothstep(0.025,0.305,edgeSpan);
+                    rgb=mix(rgb,min(float3(1.0),mid*1.15+outer*0.19),(0.34+0.25*turn)*crest*smoothstep(0.0,0.35,f));
+                    if(d<11.86){
+                      float2 lobe=ray/max(offset,0.001)*clamp(r*0.39,6.0,19.0)*(0.37+0.63*f)*(1.0+0.55*turn);
+                      float3 nearRay=readLight(q+lobe);
+                      float3 farRay=readLight(q-lobe);
+                      float2 tangentLobe=float2(-lobe.y,lobe.x)*0.73;
+                      float3 leftRay=readLight(q+tangentLobe);
+                      float3 rightRay=readLight(q-tangentLobe);
+                      float3 front=readLight(p);
+                      float3 across=max(abs(leftRay-mid),abs(rightRay-mid));
+                      float3 axial=max(abs(nearRay-mid),abs(farRay-mid));
+                      float side=0.68*smoothstep(0.0,0.20,max(across.r,max(across.g,across.b))-max(axial.r,max(axial.g,axial.b)));
+                      nearRay=mix(nearRay,leftRay,side);
+                      farRay=mix(farRay,rightRay,side);
+                      float3 low=min(min(front,mid),min(farRay,nearRay));
+                      float3 high=max(max(front,mid),max(farRay,nearRay));
+                      float3 span=high-low;
+                      float strength=smoothstep(0.006,0.138,max(span.r,max(span.g,span.b)));
+                      float chroma=smoothstep(0.04,0.26,max(mid.r,max(mid.g,mid.b))-min(mid.r,min(mid.g,mid.b)));
+                      float3 split=float3(farRay.r-mid.r,0.0,nearRay.b-mid.b);
+                      split+=float3(dot(farRay-mid,LUMA),0.0,dot(nearRay-mid,LUMA))*0.90;
+                      float4 light=float4(dot(nearRay,LUMA),dot(farRay,LUMA),dot(mid,LUMA),dot(front,LUMA));
+                      float flux=max(max(light.x,light.y),max(light.z,light.w))-min(min(light.x,light.y),min(light.z,light.w));
+                      float transmittance=0.12+0.88*smoothstep(0.10,0.50,flux/max(0.003,max(span.r,max(span.g,span.b))));
+                      float gain=power*strength*(0.16+0.84*chroma)*transmittance;
+                      float band=peak((d-1.97)/3.93);
+                      float3 radiance=max(float3(0.0),mid-0.46*low);
+                      float3 dispersed=clamp(mid+0.59*radiance+2.20*split,0.0,1.0);
+                      rgb=mix(rgb,max(rgb*0.74,dispersed),gain*band*0.92);
+                      float focus=clamp(dot(mid-0.5*(nearRay+farRay),LUMA)*4.0,0.0,1.0);
+                      float3 ridge=max(mid-0.5*(nearRay+farRay),float3(0.0));
+                      float pool=peak((d-2.12)/9.7);
+                      float3 energy=pool*(gain*(0.70*max(float3(0.0),mid-front)+1.72*ridge)+chroma*power*focus*0.42*mid*transmittance);
+                      // 같은 광원 표본으로 명암 경계의 집광을 계산한다. 단색에서는 0이다.
+                      float caustic=power*pool*(0.26+0.39*turn)*smoothstep(0.035,0.355,abs(light.x-light.y));
+                      energy+=caustic*max(float3(0.0),(light.x>light.y?nearRay:farRay)-mid);
+                      rgb+=(1.0-rgb)*energy/(0.64+energy);
+                      rgb=mix(rgb,float3(1.0),gain*peak((d-0.68)/1.42)*(0.14+0.50*focus));
+                      // 광원과 무관하게 남는 흰 반사도 주변 밝기를 따른다.
+                      float white=power*spec*(0.38+0.48*dot(high,LUMA))*(0.71+0.29*strength);
+                      float glint=crest*spec*(0.55*peak((d-0.82)/1.39)+0.20*peak((d-2.2)/7.8));
+                      rgb=mix(rgb,float3(1.0),min(1.0,white*(0.84*peak((d-0.80)/1.35)+0.16*peak((d-1.32)/6.0))+glint));
+                    }
                   }
                 }
                 return half4(rgb,1.0);
@@ -195,8 +233,9 @@ public final class GlassOptics {
             shader.setInputShader("mist", mist);
             shader.setInputShader("illumination", light);
         }
-        Shader bind(RectF b, float density, float r, float amount, Role role, boolean contrast) {
+        Shader bind(Canvas canvas, RectF b, float density, float r, float amount, Role role, boolean contrast) {
             shader.setFloatUniform("paneRect",b.left,b.top,b.width(),b.height());
+            shader.setFloatUniform("sceneSize",canvas.getWidth(),canvas.getHeight());
             shader.setFloatUniform("density",density);
             shader.setFloatUniform("corner",r/density);
             shader.setFloatUniform("veil",amount);

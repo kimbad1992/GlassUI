@@ -2,6 +2,7 @@
 html {min-width:0;background:#102561;color-scheme:dark}
 html:has([data-xg-theme=light]){background:#e4edff;color-scheme:light}
 html:has(dialog[open]){overflow:hidden}
+html:has(dialog[open][data-scrollbar]){scrollbar-gutter:stable}
 body {margin:0;font:560 16px/1.42 "Pretendard Variable",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;letter-spacing:-.022em;word-break:keep-all}
 button,input {color:inherit;font:inherit;letter-spacing:inherit}
 button {padding:0;border:0;cursor:pointer}

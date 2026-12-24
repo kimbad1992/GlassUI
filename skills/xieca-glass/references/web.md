@@ -12,7 +12,7 @@ python3 scripts/export.py web ../glass-example/glass
 python3 scripts/export.py fonts ../glass-example/fonts
 ```
 
-첫 번째 명령은 사진, 글꼴, 스타일, 스크립트를 HTML 안에 넣는다. 파일을 직접 열 때는 이 버전을 쓴다. 원본 `assets/demo/index.html`은 브라우저의 로컬 파일 정책에 따라 옆 폴더의 사진을 캔버스에 그릴 수 없다. 개발 중에는 `assets`를 루트로 로컬 서버를 실행한 뒤 `/demo/`에 접속한다. `#showcase`를 붙이면 풍경 화면에서 시작한다.
+첫 번째 명령은 예시 일러스트, 글꼴, 스타일, 스크립트를 HTML 안에 넣는다. 파일을 직접 열 때는 이 버전을 쓴다. 원본 `assets/demo/index.html`은 브라우저의 로컬 파일 정책에 따라 옆 폴더의 사진을 캔버스에 그릴 수 없다. 개발 중에는 `assets`를 루트로 로컬 서버를 실행한 뒤 `/demo/`에 접속한다. `#showcase`를 붙이면 풍경 화면에서 시작한다.
 
 다음 두 명령으로 웹 파일과 예제용 한글 글꼴을 내보낸다. 자체 글꼴이 있는 제품에서는 글꼴 내보내기와 아래의 글꼴 링크를 생략한다. 다음을 `../glass-example/index.html`에 저장하면 바로 실행할 수 있다.
 
@@ -67,6 +67,17 @@ python3 scripts/export.py fonts ../glass-example/fonts
 
 이것은 파일 한 장으로 따라 할 수 있는 예시다. 콘텐츠 보안 정책이 인라인 코드를 제한하는 사이트는 CSS와 초기화 코드를 각자의 정적 파일로 옮긴다. 재질의 변위 이미지에는 `data:` 이미지 허용이 필요하다. 사진 선택 기능은 `blob:` 이미지, 예제의 내장 글꼴은 `data:` 글꼴을 쓴다. 사이트 정책을 일괄 완화하지 않는다.
 
+## 사진 위의 유리
+
+[STILL](../assets/gallery/index.html)은 유리를 끌고 눌러 모양을 바꾸는 반응형 갤러리다. 키보드로 초점을 맞추고 방향키로 이동한다. Shift를 함께 누르면 네 배씩 움직인다. Enter나 스페이스바로 모양을 바꾼다. 불투명도는 사진 속 윤곽이 잘 보이도록 28%에서 시작한다.
+
+```sh
+python3 scripts/export.py gallery ../STILL.html
+python3 scripts/export.py gallery ../STILL-photos.html --photos ../photos
+```
+
+첫 명령은 기본 일러스트 세 장을 담는다. **내 사진**은 현재 탭에서만 유지된다. 두 번째 명령은 `mountain.jpg`, `city.jpg`, `forest.jpg` 세 파일의 원본과 메타데이터를 HTML에 포함한다. 배포할 때는 공유할 수 있는 자료만 쓴다. 릴리스와 같은 원본이면 파일의 SHA-256을 대조해 촬영자와 링크를 붙인다. 다른 원본의 출처는 배포자가 표시한다.
+
 ## 연결 규약
 
 | 표시할 요소 | 연결 방법 |
@@ -80,7 +91,7 @@ python3 scripts/export.py fonts ../glass-example/fonts
 
 `XiecaGlass.mount(root, options)`는 연결된 HTML 요소마다 한 번 호출한다. 기본값은 `{opacity:50, theme:'auto', background:'azure', motion:true, contrast:false, local:false}`다. `theme`은 `auto`, `light`, `dark` 중 하나다.
 
-- `ui.update({opacity:35})`는 다음 프레임을 예약한다. `ui.transition({theme:'light'}, button)`은 버튼이나 포인터 위치에서 새 배경을 펼친다. 중간에 스크롤하거나 다시 전환하면 이전 화면을 정리한다.
+- `ui.update({opacity:35})`는 다음 프레임을 예약한다. `ui.transition({theme:'light'}, button)`은 버튼이나 포인터 위치에서 새 배경을 펼친다. 밝기만 바꿀 때는 `theme`만 전달한다. `background`를 다시 넘기면 배경이 바뀐 것으로 처리해 준비된 장면을 폐기한다. 중간에 스크롤하거나 다시 전환하면 이전 화면을 정리한다.
 - `ui.refresh()`는 다음 프레임에 좌표를 갱신한다. `ui.render()`는 현재 프레임에 즉시 그린다. 위치만 변하는 CSS 애니메이션은 진행 중 매 프레임 `render()`를 호출한다. 일반적인 크기, 선택, 스크롤, 노드 변경은 자동 감지한다.
 - `ui.invalidate()`는 원본 사진, 캔버스 또는 그리기 콜백의 콘텐츠가 바뀌었을 때 쓴다. 정지 배경은 다시 그릴 필요가 없다. 표면만 이동하면 `refresh()`로 충분하다.
 - `ui.opacity`는 현재 값, `ui.engine`은 `webgl2`, `canvas2d` 또는 `basic`, `ui.motion`은 시스템 설정을 반영한 동작 허용 여부다. 최종 표시 상태는 루트의 `data-xg-render`에서 `lens` 또는 `solid`로 구분한다.
@@ -112,6 +123,14 @@ ui.invalidate();
 고정 UI 전체는 기본 모드가 적합하다. 페이지 일부만 쓰면 크기가 제한된 컨테이너에 `local:true`를 지정한다. 고정 캔버스의 조상에 별도의 transform, filter 또는 격리된 스크롤을 두는 경우 이 모드를 검토한다. 루트를 서로 중첩하지 않는다. 카드 안의 카드는 반투명 강조만 받는다. 떠 있는 시트는 같은 루트의 별도 형제로 둔다.
 
 React와 Vue 등에서는 클라이언트의 DOM 배치가 끝난 뒤 마운트하고, 라이브러리가 추가한 캔버스와 장식 노드를 재조정하지 않는 안정적인 래퍼를 사용한다. 목록의 키는 앱에서 관리한다. Shadow DOM, 다른 문서, 임의 웹뷰 또는 외부 iframe의 픽셀은 자동으로 읽지 않는다. 배경을 소유할 수 없으면 표준 브라우저 재질로 동작을 유지한다.
+
+## 스크롤과 테마 전환
+
+- WebGL 2는 가장자리와 평면을 나눠 그린다. 같은 장면에서 판만 세로로 움직이면 이전과 새 윤곽을 포함하는 영역을 갱신한다. 양 옆에서도 접선과 입사각이 변한다. 이전과 현재 모두 평면인 안쪽만 재사용한다. 순서나 장면이 바뀌면 전체를 다시 그린다.
+- `HTMLImageElement`는 디코딩한 뒤 전달한다. 같은 이미지 요소의 원본을 바꾸거나 캔버스의 픽셀을 직접 바꾼 뒤에는 `ui.invalidate()`를 부른다. WebGL 2에서 550만 화소 이하인 정적 장면은 여유 시간이 있으면 반대 밝기의 장면 하나를 준비한다. 같은 렌더러의 작업을 여러 유휴 구간에 나누고, 도중에 전환하면 남은 작업부터 마친다. 스크롤과 입력 직후에는 준비를 미룬다. 그리기 함수와 캔버스에는 이 준비 단계를 적용하지 않는다.
+- 스크롤과 드래그 중에도 원본 사진과 반사, 손잡이를 같은 배율로 유지한다. 앱이 제공한 움직이는 배경을 매 프레임 다시 읽어야 한다면 매번 `invalidate()`하고 실제 표시 간격을 측정한다. 정적 사진과 동영상은 처리 비용이 다르다.
+- 탭을 숨길 때 선택 렌즈의 `hidden`을 반복해서 쓰지 않는다. 렌더러가 만든 자식의 속성 변경은 앱 레이아웃 변경으로 세지 않는다. 애니메이션이 끝나고 화면이 정지하면 렌더링도 멈춰야 한다.
+- 모달이 열릴 때 스크롤바가 사라지면 캔버스의 너비까지 바뀔 수 있다. 기존 세로 스크롤바가 차지하던 폭을 유지할 때만 `scrollbar-gutter: stable`을 적용한다. [예제 코드](../assets/demo/demo.js)의 `open` 함수와 [예제 CSS](../assets/demo/demo.css)를 참고한다.
 
 ## 검사
 
