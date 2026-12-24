@@ -1,0 +1,4 @@
+interface:
+  display_name: "GlassUI · Xieca Glass"
+  short_description: "웹과 앱에 배경 굴절, 움직이는 선택 렌즈와 접근성 규칙을 적용합니다"
+  default_prompt: "$xieca-glass로 이 화면의 조작부에 유리 굴절과 이동하는 선택 렌즈를 적용하고, 휴대폰과 PC에서 배경과 글자 대비를 확인해 줘."
