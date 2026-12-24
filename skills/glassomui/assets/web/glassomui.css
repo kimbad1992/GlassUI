@@ -71,11 +71,11 @@
   position:relative;isolation:isolate;
   --xg-ink:#07121e;--xg-muted:#152a42;--xg-accent:#003873;--xg-progress:#006cd7;
   --xg-highlight:rgb(255 255 255 / .27);--xg-border:rgb(27 42 62 / .15);
-  --xg-page-ink:#fff;--xg-paper:#edf4fd;--xg-lift:0 8px 22px #06133029,0 1px 3px #0c172612;
+  --xg-page-ink:#fff;--xg-shade-ink:rgb(243 249 255);--xg-paper:#edf4fd;--xg-lift:0 8px 22px #06133029,0 1px 3px #0c172612;
 }
 :where([data-xg-root][data-xg-tone=light]) {
   --xg-ink:#fff;--xg-muted:#e5f2ff;--xg-accent:#c1efff;--xg-progress:#5cdeff;
-  --xg-highlight:rgb(248 253 255 / .14);--xg-border:rgb(224 242 255 / .22);
+  --xg-highlight:rgb(248 253 255 / .14);--xg-border:rgb(224 242 255 / .22);--xg-shade-ink:rgb(7 21 42);
   --xg-paper:#14263f;
 }
 :where([data-xg-root][data-xg-theme=light]) {
@@ -97,6 +97,23 @@
 :where([data-xg-pane=pill],[data-xg-float=pill],[data-xg-tabs]) {border-radius:999px}
 :where([data-xg-pane=circle]) {border-radius:50%;aspect-ratio:1}
 [data-xg-render=lens] :is([data-xg-pane],[data-xg-float]) {background:var(--xg-legibility,transparent)}
+/* 글자가 많은 판의 명암 보정을 더 진하게 할 때 --xg-shade에 0~1의 최소 농도를 준다. */
+@supports (color:color-mix(in srgb,red,blue)) {
+  [data-xg-render=lens] :is([data-xg-pane],[data-xg-float]) {
+    background:color-mix(in srgb,var(--xg-legibility,transparent),var(--xg-shade-ink) calc(100% * var(--xg-shade,0)));
+  }
+}
+/* 불투명도가 움직이는 동안에는 보정을 ::before 레이어로 나누고 투명도만 바꾼다. 판과 글자를 매번 다시 칠하지 않는다.
+   판에 남긴 투명한 색은 표시다. 기본 배경과 우선순위가 같아서, 앱이 정한 배경이 생기면 그 색이 보이고 나눈 보정을 거둔다. */
+@property --xg-tint {syntax:"<number>";inherits:false;initial-value:0}
+[data-xg-render=lens] [data-xg-tinted] {background:rgb(1 2 3 / 0)}
+:where([data-xg-render=lens]) [data-xg-tinted]::before {
+  all:initial;visibility:inherit;content:"";position:absolute;inset:0;z-index:-2147483647;pointer-events:none;border-radius:inherit;
+  background:rgb(7 21 42);--xg-tint:inherit;opacity:var(--xg-tint);will-change:opacity;
+  transition:none!important;animation:none!important;
+}
+/* 내용을 자르는 판은 그 경계가 모서리를 이미 둥글게 자른다. */
+:where([data-xg-render=lens]) [data-xg-tinted=clip]::before {border-radius:0}
 [data-xg-render=lens] :is([data-xg-pane],[data-xg-float]) [data-xg-pane] {
   background:var(--xg-highlight);box-shadow:none;
 }
@@ -106,7 +123,8 @@
 .xg-wash {z-index:-3}
 .xg-panel {z-index:-2;box-shadow:none}
 .xg-curve {z-index:1}
-.xg-panel::before,[data-xg=canvas] .xg-painted>.xg-glass::before {
+.xg-panel::before,[data-xg=canvas] .xg-painted>.xg-glass::before,
+[data-xg-engine=webgl2] .xg-glass[data-xg-own]::before {
   -webkit-backdrop-filter:none;backdrop-filter:none;
 }
 .xg-panel::before {background:linear-gradient(var(--xg-legibility),var(--xg-legibility)),rgb(251 251 254 / var(--xg-veil))}
@@ -129,6 +147,8 @@
   --xg-knob:48px;position:relative;display:grid;align-items:center;min-width:0;direction:ltr;
   color:var(--xg-progress);border-radius:24px;contain:style;
 }
+/* 손잡이가 움직일 때 둘레의 글자까지 다시 칠하지 않도록 움직이는 조각만 따로 합성한다. */
+[data-xg-engine=webgl2] [data-xg-opacity]>:is(.xg-line,.xg-thumb,.xg-field) {will-change:transform}
 [data-xg-opacity] input[type=range] {
   position:relative;appearance:none;-webkit-appearance:none;
   width:100%;margin:0;height:46px;touch-action:none;cursor:grab;
@@ -168,6 +188,11 @@
   background:#8291a5;height:22px;width:49px;border-radius:99px;
 }
 [data-xg-switch][aria-checked=true]::before {background:#1686da}
+/* 손잡이 안쪽은 이 색을 읽어 덧그린다. 스타일시트를 통째로 바꾸어도 전환 이벤트로 알 수 있게 한다.
+   앱이 정한 전환이 이기도록 레이어에 둔다. 이 파일보다 먼저 선언된 앱의 레이어보다는 앞선다. */
+@layer glassomui {
+  :where([data-xg-engine=webgl2] [data-xg-switch])::before {transition:background-color 1ms}
+}
 .xg-knob {position:absolute;left:0;width:37px;height:30px}
 [data-xg-switch][aria-checked=true]>.xg-knob {transform:translateX(25px)}
 .xg-painted .xg-line {visibility:hidden}

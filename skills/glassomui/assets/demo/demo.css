@@ -228,8 +228,6 @@ nav .xg-bed .xg-lens::before {background:var(--xg-highlight)}
  .poster-note {display:none}
 }
 
-[data-xg-tone=light][data-xg-render=lens] :is(.air,.hero,.day,.panel,#add,.material[data-xg-pane]) {
-  background:color-mix(in srgb,var(--xg-legibility) 84%,#06132a)
-}
+[data-xg-tone=light] :is(.air,.hero,.day,.panel,#add,.material[data-xg-pane]) {--xg-shade:.16}
 [data-xg-theme=dark] :is(.quick button,.line-title,.bar h1) {text-shadow:0 1px 4px #0005}
 [data-xg-theme=light] :is(.quick button,.line-title,.bar h1) {text-shadow:0 1px 4px #fff6}
