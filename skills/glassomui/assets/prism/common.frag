@@ -49,10 +49,14 @@ struct Trace {
 // A rolled edge can collect light well inside the rim. Solve the green ray
 // first. Neither anti-reflection treatment nor spectral splitting scales it.
 float slabMix(Shape b){
-  return 1.-smoothstep(.39,.84,b.r/min(b.h.x,b.h.y));
+  return 1.-smoothstep(.36,.82,b.r/max(.5,min(b.h.x,b.h.y)));
+}
+float squircleMix(Shape b){
+  float s=max(.5,min(b.h.x,b.h.y)),ratio=b.r/s,aspect=abs(b.h.x-b.h.y)/s;
+  return smoothstep(.30,.62,ratio)*(1.-smoothstep(.78,.96,ratio))*(1.-smoothstep(.08,.65,aspect));
 }
 float slabReach(Shape b){
-  return min(72.,min(b.h.x,b.h.y)*.67+.21*b.r);
+  return mix(clamp(.62*b.r+22.,26.,48.),min(56.,.88*b.r+12.),squircleMix(b));
 }
 float meniscusOffset(float f,float bevel,float lip,float pExp,float capRatio){
   if(f<=0.)return 0.;
@@ -64,33 +68,44 @@ float meniscusOffset(float f,float bevel,float lip,float pExp,float capRatio){
   float cap=max(.5,capRatio*bevel);
   return raw*cap*inversesqrt(raw*raw+cap*cap);
 }
-// Smooth 3-shape transition with monotonic soft-capped Snell meniscus.
+vec2 paneAmbientDir(vec2 center,vec2 view){
+  float swing=dot(view,vec2(.32,-.18));
+  vec2 base=vec2(.56-.83*swing,.83+.56*swing)*inversesqrt(1.+swing*swing);
+  float drift=.42*sin(center.x*.0065+center.y*.0042)+.24*cos(center.x*.0031-center.y*.0079);
+  float cd=cos(drift),sd=sin(drift);
+  return vec2(base.x*cd-base.y*sd,base.x*sd+base.y*cd);
+}
+// Full-body 4-shape differentiated liquid-glass surfaces: Card, Squircle, Capsule, Circle.
 Trace slabRay(Shape b,vec2 center,float facet){
   vec2 view=2.*center/screen-1.;
   view*=inversesqrt(1.+dot(view,view));
   vec2 v=clamp(b.a/b.h,vec2(-1.),vec2(1.));
   vec2 e=max(vec2(0.),b.h-abs(b.a));
-  float x=v.x,y=v.y;
+  float squircle=squircleMix(b);
   float R=slabReach(b);
-  vec2 axis=max(vec2(.5),min(b.h*.945,vec2(R)));
+  vec2 axis=max(vec2(.5),min(b.h*.94,vec2(R)));
   vec2 c=1.-e/axis;
-  vec2 rim=.5*(c+sqrt(c*c+.034));
+  vec2 rim=.5*(c+sqrt(c*c+.028));
   float len=length(rim);
-  vec2 n=sign(b.a)*smoothstep(vec2(0.),vec2(.175),abs(v))*rim/max(.0001,len);
-  float curve=2.*abs(n.x*n.y);
+  vec2 n=sign(b.a)*smoothstep(vec2(0.),vec2(.15),abs(v))*rim/max(.0001,len);
+  float corner=2.*abs(n.x*n.y);
   float dist=max(0.,min(e.x,e.y));
-  float shaped=mix(dist,b.d,smoothstep(0.,1.,curve));
-  float d=mix(shaped,max(0.,(1.-len)*R),.48*(1.-smoothstep(.55,1.06,len)));
-  float bevel=max(.5,min(62.,R*.884));
+  float shaped=mix(dist,b.d,smoothstep(0.,1.,corner));
+  float d=mix(shaped,max(0.,(1.-len)*R),.46*(1.-smoothstep(.55,1.05,len)));
+  float bEdge=clamp(.72*b.r+22.,28.,46.);
+  float bCorner=clamp(.96*b.r+26.,38.,56.);
+  float bevel=max(.5,mix(mix(bEdge,bCorner,smoothstep(0.,.85,corner)),min(.90*b.r,50.),squircle));
   float t=sat(1.-d/bevel);
-  float halfShort=min(b.h.x,b.h.y);
-  float dome=(1.-smoothstep(95.,125.,halfShort))*.04*max(0.,1.-dot(v,v));
-  vec2 bend=n*meniscusOffset(t,bevel,1.75,1.75,.72)+b.a*dome;
+  float lip=mix(mix(.95,1.30,corner),1.34,squircle);
+  float pExp=mix(mix(1.44,1.34,corner),1.32,squircle);
+  float capR=mix(mix(.38,.48,corner),.54,squircle);
+  float cDome=max(0.,1.-dot(v,v));
+  vec2 bend=n*meniscusOffset(t,bevel,lip,pExp,capR)-b.a*(.085*squircle*cDome);
   vec2 direction=bend*inversesqrt(max(.0001,dot(bend,bend)));
-  float swing=dot(view,vec2(.32,-.18));
-  vec2 light=vec2(.56-.83*swing,.83+.56*swing)*inversesqrt(1.+swing*swing);
-  float spec=pow(sat(abs(dot(b.n,light)+.28*dot(v,vec2(-b.n.y,b.n.x)))),7.);
-  return Trace(bend*facet,direction,spec,t,sat(curve+.58*n.x*n.x+.166*abs(x)));
+  vec2 light=paneAmbientDir(center,view);
+  float spec=pow(sat(abs(dot(b.n,light)+.22*dot(v,vec2(-b.n.y,b.n.x)))),5.5);
+  float slabTurn=sat(corner*.92+.32*squircle+.14*abs(v.x)*(1.-abs(v.y)));
+  return Trace(bend*facet,direction,spec,max(t,.32*squircle*cDome),slabTurn);
 }
 Trace traceRay(Shape b,vec2 center,bool nested,float facet){
   float slab=nested?0.:slabMix(b);
@@ -98,43 +113,59 @@ Trace traceRay(Shape b,vec2 center,bool nested,float facet){
   vec2 n=b.n;
   float r=b.r;
   vec2 v=clamp(b.a/b.h,vec2(-1.),vec2(1.));
-  float shortH=min(b.h.x,b.h.y);
+  float shortH=max(.5,min(b.h.x,b.h.y));
   float rimRatio=r/shortH;
-  float disk=smoothstep(.81,1.,rimRatio)*(1.-smoothstep(.02,.84,abs(b.h.x-b.h.y)/shortH));
-  float bevel=nested?min(.80*r,16.):max(.5,min(.98*r,48.));
-  float f=sat(1.-b.d/bevel);
+  float aspect=abs(b.h.x-b.h.y)/shortH;
+  float disk=smoothstep(.80,.99,rimRatio)*(1.-smoothstep(.02,.78,aspect));
   vec2 view=2.*center/screen-1.;
   view*=inversesqrt(1.+dot(view,view));
   vec2 tangent=vec2(-n.y,n.x);
   float z=dot(v,tangent);
-  float diagonal=2.*n.x*n.y;
-  float turn=smoothstep(0.,1.,1.38*z*z+diagonal*diagonal);
   vec2 bend;
+  float f,turn;
   if(nested){
+    float bevel=min(.80*r,16.);
+    f=sat(1.-b.d/bevel);
     bend=n*meniscusOffset(f,bevel,1.0,1.75,.58);
+    turn=smoothstep(0.,1.,1.38*z*z+4.*n.x*n.x*n.y*n.y);
   }else{
-    float dome=(1.-smoothstep(95.,125.,shortH))*.04*max(0.,1.-dot(v,v));
-    bend=n*meniscusOffset(f,bevel,1.75,1.70,.72)+b.a*dome;
+    bool horiz=b.h.x>=b.h.y;
+    vec2 longAxis=horiz?vec2(1.,0.):vec2(0.,1.);
+    vec2 shortAxis=horiz?vec2(0.,1.):vec2(1.,0.);
+    float endCap=pow(abs(dot(n,longAxis)),1.5);
+    float bFlank=max(.5,min(.95*r,50.));
+    float bEnd=max(.5,min(r,54.));
+    float bevel=mix(bFlank,bEnd,endCap);
+    f=sat(1.-b.d/bevel);
+    float off=meniscusOffset(f,bevel,mix(1.38,1.28,endCap),mix(1.38,1.34,endCap),mix(.54,.48,endCap));
+    float sCoord=dot(b.a,shortAxis),sNorm=abs(dot(v,shortAxis));
+    vec2 barrel=shortAxis*(sCoord*.115*(1.-.34*sNorm)*(1.-.55*endCap));
+    float endCore=smoothstep(.05,.95,endCap);
+    bend=n*off+barrel+b.a*(.065*endCore*f*(1.-.45*f));
+    f=max(f,.28*sNorm*(1.-endCap));
+    turn=smoothstep(0.,1.,.88*endCap+.52*z*z);
     if(disk>0.){
-      float qb=max(.5,min(.96*r,48.));
+      float radNorm=sat(length(b.a)/max(1.,r));
+      float qb=max(.5,min(r,56.));
       float q=sat(1.-b.d/qb);
-      float size=-meniscusOffset(q,qb,1.65,1.45,.74);
-      float sweep=.05*dot(tangent,view)*q;
+      float domePull=.24*min(r,72.)*radNorm*(1.-.28*radNorm*radNorm);
+      float size=-(domePull+meniscusOffset(q,qb,1.68,1.32,.72));
+      float sweep=.04*dot(tangent,view)*q;
       vec2 sphere=(n+tangent*sweep)*(size*inversesqrt(1.+sweep*sweep));
       bend=mix(bend,sphere,disk);
-      f=mix(f,q,disk);
+      f=mix(f,max(q,.44*radNorm),disk);
+      turn=mix(turn,1.,disk);
     }
   }
   vec2 direction=bend*inversesqrt(max(.0001,dot(bend,bend)));
-  float swing=dot(view,vec2(.32,-.18));
-  vec2 light=vec2(.56-.83*swing,.83+.56*swing)*inversesqrt(1.+swing*swing);
-  float spec=pow(sat(abs(dot(n,light)+z*.28)),7.);
+  vec2 light=paneAmbientDir(center,view);
+  float spec=pow(sat(abs(dot(n,light)+z*.22)),5.5);
   if(slab>.0001){
     Trace a=slabRay(b,center,facet);
     return Trace(mix(bend*facet,a.bend,slab),mix(direction,a.unit,slab),mix(spec,a.glint,slab),
-      mix(f,a.curve,slab),mix(max(turn,disk),a.turn,slab));
+      mix(f,a.curve,slab),mix(turn,a.turn,slab));
   }
-  return Trace(bend*facet,direction,spec,f,max(turn,disk));
+  return Trace(bend*facet,direction,spec,f,turn);
 }
 // Unchanged uniform fields produce zero colour separation, including on corners.
 vec3 dispersive(vec3 c,vec3 a,vec3 b,float power) {

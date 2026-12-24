@@ -14,7 +14,7 @@ function glassCPU(canvas){
   let source=null,full=null,soft=null,blurKey='',iw,ih,W,H,frames=0,rebuilds=0,D=1;
   const cache=[];
   function load(g,img){
-    const sigma=4.6*g.uv[2]*img.naturalWidth;
+    const sigma=1.75*g.uv[2]*img.naturalWidth;
     if(img===source&&blurKey===sigma)return;
     iw=img.naturalWidth;ih=img.naturalHeight;
     const c=make(iw,ih),p=c.getContext('2d',{willReadFrequently:true});
@@ -51,57 +51,70 @@ function glassCPU(canvas){
     const map=new Float32Array(stride*(height+1));
     const lx=cx*2/g.w-1,ly=cy*2/g.h-1;
     const v=Math.sqrt(1+lx*lx+ly*ly),vx=lx/v,vy=ly/v;
-    const slab=1-fade(.39,.84,r/small),R=Math.min(72,.67*small+.21*r);
-    const circle=fade(.81,1,r/small)*(1-fade(.02,.84,Math.abs(w-h)/small));
-    const fog=lerp(fade(0,.58,alpha),fade(.04,1,alpha*alpha),study);
+    const ratio=r/Math.max(.5,small),aspect=Math.abs(w-h)/Math.max(.5,small);
+    const slab=1-fade(.36,.82,ratio);
+    const circle=fade(.80,.99,ratio)*(1-fade(.02,.78,aspect));
+    const squircle=fade(.30,.62,ratio)*(1-fade(.78,.96,ratio))*(1-fade(.08,.65,aspect));
+    const R=lerp(clamp(.62*r+22,26,48),Math.min(56,.88*r+12),squircle);
+    const fullAp=ratio>.79||(ratio>.29&&ratio<.97&&aspect<.66);
+    const facetLimit=fullAp?small+2:Math.max(Math.max(clamp(.96*r+26,38,56)+6,R*1.24),28);
+    const fog=lerp(fade(.28,1,alpha)*.38,fade(.30,1,alpha*alpha)*.28,study);
     const openness=lerp(alpha,alpha**3,study);
     const power=1-alpha*alpha;
+    const meniscus=(f,bev,lip,pExp,capRatio)=>{
+      if(f<=0)return 0;
+      const s=Math.pow(f,pExp)*.90,c=Math.sqrt(Math.max(0,1-s*s));
+      const st=s/1.50,ct=Math.sqrt(Math.max(0,1-st*st));
+      const raw=1.947368*bev*lip*(.48+.52*c)*(s*ct-c*st)/Math.max(.001,c*ct+s*st);
+      const cap=Math.max(.5,capRatio*bev);
+      return raw*cap/Math.sqrt(raw*raw+cap*cap);
+    };
     for(let i=0;i<=height;i++){
-      const a=(i/height*2-1)*h,y=a/h,Y=y*(1-y*y),ey=h-Math.abs(a);
+      const a=(i/height*2-1)*h,y=a/h,ey=h-Math.abs(a);
       for(let j=0;j<=width;j++){
-        const b=(j/width*2-1)*w,x=b/w,X=x*(1-x*x),ex=w-Math.abs(b);
+        const b=(j/width*2-1)*w,x=b/w,ex=w-Math.abs(b);
         let nx=Math.max(0,r-ex)*Math.sign(b),ny=Math.max(0,r-ey)*Math.sign(a);
         const n=Math.sqrt(nx*nx+ny*ny),d=Math.max(0,r-n-Math.min(0,r-Math.min(ex,ey)));
         const entry=i*stride+4*j;
         map[entry+2]=d;
-        if(d>=Math.max(R*1.38,Math.min(r,46))||n>r+2)continue;
+        if(d>=facetLimit||n>r+2)continue;
         nx/=Math.max(.001,n);ny/=Math.max(.001,n);
-        const meniscus=(f,bev,lip,pExp,capRatio)=>{
-          if(f<=0)return 0;
-          const s=Math.pow(f,pExp)*.90,c=Math.sqrt(Math.max(0,1-s*s));
-          const st=s/1.50,ct=Math.sqrt(Math.max(0,1-st*st));
-          const raw=1.947368*bev*lip*(.48+.52*c)*(s*ct-c*st)/Math.max(.001,c*ct+s*st);
-          const cap=Math.max(.5,capRatio*bev);
-          return raw*cap/Math.sqrt(raw*raw+cap*cap);
-        };
-        const dome=(1-fade(95,125,small*.5))*.04*Math.max(0,1-(x*x+y*y));
         let dx=0,dy=0;
         if(slab<1){
-          const bevel=Math.max(.5,Math.min(.98*r,48));
-          const f=clamp(1-d/bevel),off=meniscus(f,bevel,1.75,1.70,.72);
-          dx=nx*off+b*dome;dy=ny*off+a*dome;
+          const horiz=w>=h;
+          const endCap=Math.pow(Math.abs(horiz?nx:ny),1.5);
+          const bevel=lerp(Math.max(.5,Math.min(.95*r,50)),Math.max(.5,Math.min(r,54)),endCap);
+          const f=clamp(1-d/bevel),off=meniscus(f,bevel,lerp(1.38,1.28,endCap),lerp(1.38,1.34,endCap),lerp(.54,.48,endCap));
+          const sCoord=horiz?a:b,sNorm=Math.abs(horiz?y:x);
+          const barrel=sCoord*.115*(1-.34*sNorm)*(1-.55*endCap);
+          const pull=.065*fade(.05,.95,endCap)*f*(1-.45*f);
+          dx=nx*off+b*pull+(horiz?0:barrel);dy=ny*off+a*pull+(horiz?barrel:0);
           if(circle>0){
-            const qb=Math.max(.5,Math.min(.96*r,48));
-            const q=clamp(1-d/qb),size=-meniscus(q,qb,1.65,1.45,.74);
-            const skew=nx*vy-ny*vx,sweep=.05*skew*q,factor=size/Math.sqrt(1+sq(sweep));
+            const radNorm=Math.min(1,Math.hypot(b,a)/Math.max(1,r));
+            const qb=Math.max(.5,Math.min(r,56));
+            const q=clamp(1-d/qb);
+            const size=-(.24*Math.min(r,72)*radNorm*(1-.28*radNorm*radNorm)+meniscus(q,qb,1.68,1.32,.72));
+            const skew=nx*vy-ny*vx,sweep=.04*skew*q,factor=size/Math.sqrt(1+sq(sweep));
             dx=lerp(dx,(nx-ny*sweep)*factor,circle);dy=lerp(dy,(ny+nx*sweep)*factor,circle);
           }
         }
         if(slab>0){
-          const ax=Math.max(.5,Math.min(w*.945,R)),ay=Math.max(.5,Math.min(h*.945,R));
+          const ax=Math.max(.5,Math.min(w*.94,R)),ay=Math.max(.5,Math.min(h*.94,R));
           const u=1-ex/ax,v=1-ey/ay;
-          const rx=.5*(u+Math.sqrt(u*u+.034)),ry=.5*(v+Math.sqrt(v*v+.034));
+          const rx=.5*(u+Math.sqrt(u*u+.028)),ry=.5*(v+Math.sqrt(v*v+.028));
           const length=Math.max(.0001,Math.sqrt(rx*rx+ry*ry));
-          const mx=Math.sign(b)*fade(0,.175,Math.abs(x))*rx/length;
-          const my=Math.sign(a)*fade(0,.175,Math.abs(y))*ry/length;
-          const curve=2*Math.abs(mx*my);
-          const dist=lerp(lerp(Math.min(ex,ey),d,smooth(curve)),Math.max(0,(1-length)*R),.48*(1-fade(.55,1.06,length)));
-          const bevel=Math.max(.5,Math.min(62,R*.884));
-          const f=clamp(1-dist/bevel),off=meniscus(f,bevel,1.75,1.75,.72);
-          dx=lerp(dx,mx*off+b*dome,slab);dy=lerp(dy,my*off+a*dome,slab);
+          const mx=Math.sign(b)*fade(0,.15,Math.abs(x))*rx/length;
+          const my=Math.sign(a)*fade(0,.15,Math.abs(y))*ry/length;
+          const corner=2*Math.abs(mx*my);
+          const dist=lerp(lerp(Math.min(ex,ey),d,smooth(corner)),Math.max(0,(1-length)*R),.46*(1-fade(.55,1.05,length)));
+          const bevel=Math.max(.5,lerp(lerp(clamp(.72*r+22,28,46),clamp(.96*r+26,38,56),fade(0,.85,corner)),Math.min(.90*r,50),squircle));
+          const f=clamp(1-dist/bevel);
+          const off=meniscus(f,bevel,lerp(lerp(.95,1.30,corner),1.34,squircle),lerp(lerp(1.44,1.34,corner),1.32,squircle),lerp(lerp(.38,.48,corner),.54,squircle));
+          const cush=-.085*squircle*Math.max(0,1-(x*x+y*y));
+          dx=lerp(dx,mx*off+b*cush,slab);dy=lerp(dy,my*off+a*cush,slab);
         }
         map[entry]=dx*s.depth;map[entry+1]=dy*s.depth;
-        map[entry+3]=s.split*1.12*power*(1-fade(.35,22,d));
+        map[entry+3]=s.split*.92*power*(1-fade(.35,20,d));
       }
     }
     const day=make(nw,nh),night=make(nw,nh);
@@ -110,7 +123,11 @@ function glassCPU(canvas){
     const A=dayMap.data,B=nightMap.data;
     const [left,top,u,vv]=g.uv,ratioX=u*iw,ratioY=vv*ih;
     const rgb=new Float32Array(12),taps=new Float32Array(4);
-    const white0=.551+s.more*.189,dark0=.4+s.more*.25;
+    const ui=1-study;
+    const white0=ui*(.14*fade(0,.18,alpha)+s.more*.36),dark0=ui*(.22*fade(0,.18,alpha)+s.more*.32);
+    const light=white0+(1-white0)*Math.pow(openness,2.35);
+    const dark=dark0+(1-dark0)*openness*openness;
+    const edgeFrostW=fade(.25,.85,alpha);
     for(let i=0;i<nh;i++){
       const yf=(i+.5)*height/nh,iy=yf|0,dy=yf-iy,py=cy-h+yf*2*h/height;
       for(let j=0;j<nw;j++){
@@ -120,12 +137,7 @@ function glassCPU(canvas){
           taps[c]=lerp(lerp(map[a],map[a+4],dx),lerp(map[a+stride],map[a+stride+4],dx),dy);
         }
         const d=taps[2],x=(px-left-taps[0])*ratioX-.5,y=(py-top-taps[1])*ratioY-.5;
-        const b=fog*fade(.16,lerp(Math.min(34,.94*r),R*.706,slab),d);
-        const center=(1-study)*fade(id===2?4:6,id===2?15:id===1?17:24,d);
-        const through=1-(1-study)*fade(1,Math.min(32,.94*r),d);
-        const veil=lerp(openness,openness*openness*openness,.90*through);
-        const light=lerp(veil,white0+(1-white0)*veil*veil*veil,center);
-        const dark=lerp(veil,dark0+(1-dark0)*veil*veil,center);
+        const b=fog*lerp(fade(.16,lerp(Math.min(34,.94*r),R*.706,slab),d),1,edgeFrostW);
         if(b<.999)read(rgb,0,full,x,y);
         if(b>.001){
           read(rgb,3,soft,x,y);

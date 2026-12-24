@@ -231,7 +231,7 @@ function popupRect(){
 function setupPainter(){
   if(renderer||flat.matches||lost)return;
   try{
-    context=canvas.getContext('webgl2',{alpha:false,depth:false,stencil:false,antialias:false,desynchronized:true,powerPreference:'low-power'});
+    context=canvas.getContext('webgl2',{alpha:false,depth:false,stencil:false,antialias:false,desynchronized:true,powerPreference:'default'});
     if(context)renderer=glassGPU(canvas,context);
     else renderer=glassCPU(canvas);
   }catch(e){console.warn(e);lost=true;}

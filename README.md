@@ -11,13 +11,13 @@
 
 **Chromium에서 실행한 화면입니다.** 위 영상은 [뉴욕 사진 위의 전체 화면](media/photo-city-desktop.png)에서 유리판을 드래그하는 영역을 보여 줍니다. [전체 영상](https://github.com/kimbad1992/GlassomUI/releases/latest/download/STILL.mp4)에서 세 가지 모양이 사진에 따라 빛을 모으는 모습을 비교할 수 있습니다.
 
-## 3.1 Prism · 같은 자리에서 모양 바꿔 보기
+## 3.2 Hybrid Optics · 풀바디 4도형 굴절과 TIR 테두리 광도파관
 
-[렌즈 비교 열기](https://github.com/kimbad1992/GlassomUI/releases/latest/download/GlassomUI-Prism.html) · [14초 영상](https://github.com/kimbad1992/GlassomUI/releases/latest/download/GlassomUI-Prism.mp4) · [광학 설계](skills/glassomui/references/optics.md)
+[렌즈 비교 열기](https://github.com/kimbad1992/GlassomUI/releases/latest/download/GlassomUI-Prism.html) · [광학 설계](skills/glassomui/references/optics.md)
 
 ![같은 빌딩 위의 유리판, 캡슐, 원형을 각각 브라우저에서 그린 결과](skills/glassomui/references/images/prism.png)
 
-**Prism**을 열면 **렌즈** 탭에서 시작합니다. 건물의 기둥 위로 유리를 끈 다음 모양을 바꿔 보세요. 사각형은 위아래에서 기둥이 서로 다른 방향으로 휘고, 캡슐은 양 끝에서 창문이 모입니다. 원형은 중앙에서 가장자리로 갈수록 건물의 윤곽이 더 둥글어집니다.
+**Prism**을 열면 **렌즈** 탭에서 시작합니다. 건물의 기둥 위로 유리를 끈 다음 모양을 바꿔 보세요. **사각형 카드(`slab`)**, **둥근 정사각(`squircle`)**, **캡슐(`capsule`)**, **원형(`disk`)** 네 가지 도형이 각기 고유한 풀바디 3D 곡률로 배경을 굴절시킵니다. 윤곽선 추적 2단 TIR 광도파관이 배경의 밝은 영역과 색을 읽어 테두리를 타고 자연스럽게 번지게 하며, 밝은 테마에서도 과도한 유백색 블러 없이 투명한 리퀴드 글래스를 유지합니다. 불투명도는 카드 중앙부터 외곽 테두리(`d = 0`)까지 균일하게 적용됩니다.
 
 렌즈 탭에서 **색수차**를 끄면 색이 갈라지던 자리의 굴곡만 볼 수 있습니다. 이 스위치는 효과를 비교할 때 씁니다. 앱에서는 모양에 맞는 곡률을 적용하고 사용자는 불투명도만 조절합니다.
 
@@ -70,17 +70,15 @@
 
 [일러스트 배경 3종 영상 · 25.2초](https://github.com/kimbad1992/GlassomUI/releases/latest/download/GlassomUI.mp4)
 
-## 3.1의 렌더링과 성능
+## 3.2의 렌더링과 성능
 
-넓은 판에서는 네 변의 굴곡이 안쪽까지 부드럽게 이어집니다. 배경의 밝기와 색을 읽어 색수차를 만들고, 흑백 경계에서는 번짐을 줄입니다. WebGL 2와 Canvas 2D 모두 굴곡이 끝나는 위치를 계산해 평평한 부분의 작업만 건너뜁니다.
+4도형(`slab`·`squircle`·`capsule`·`disk`)별 풀바디 곡면과 삼각함수 없는 하드웨어 밉맵 기반 윤곽선 추적 TIR 테두리 광도파관을 WebGL 2, Canvas 2D, Android AGSL, Metal, 독립 GLSL에 동일하게 적용했습니다. 웹 렌더러는 Read-First Zero-Reflow 루프, 스코프 CSS 커스텀 프로퍼티(`contain: style`), 영역 분할(`SCISSOR_TEST`) 불투명도 갱신, 이중 테마 GPU 텍스처 캐시, `gl.copyTexSubImage2D` 기반 순수 WebGL 리플 테마 전환으로 120fps(≤ 8.33ms/frame) 및 ≤ 10ms 응답 지연 파이프라인을 구성했습니다.
 
-맨해튼 브리지 사진으로 공개 앱 예제를 실행해 3.0과 3.1을 비교했습니다. 휴대폰 크기에서 스크롤은 93.4 → 98.2fps, 홈의 불투명도 조절은 87.2 → 91.2fps였습니다. 설정 창에서 불투명도를 바꾸면 86.8 → 81.1fps, 테마 전환은 93.0 → 86.9fps였습니다.
-
-120Hz 가상 화면의 측정값입니다. 휴대폰 크기에서 테마 클릭부터 다음 표시까지 중앙값은 40ms였습니다. 20ms 이내 응답과 최저 60fps, 120fps 지속에는 도달하지 못했습니다. [화면별 측정 결과](MEASUREMENTS.md) · [설정 창의 화질 비교와 최적화](OPTIMIZATION.md)
+Chrome 159(Windows, WebGL 2)에서 도시 사진으로 측정한 결과, 등속 입력(`--steady`) 기준 휴대폰 크기(`393×660 @2.625×`)에서 스크롤 `260.0fps`, 홈 불투명도 `261.5fps`, 설정 창 불투명도 `224.5fps`(p95 `4.07~7.82ms`, 16.67ms 초과 `0`), PC 크기(`1440×540 @1×`)에서 전 구간 `260.0fps`(p95 `4.08~4.09ms`)를 기록했습니다. 테마 전환 리플은 8회차 전 구간 `260.0~261.7fps`(클릭 처리 `1.1~2.3ms`, 첫 콜백 `3.3~4.6ms`, 프레임 드롭 `0`)였으며, 4× CPU 스로틀링 모바일 A/B 비교에서 `c7aae84` 대비 불투명도 드래그·테마 전환 프레임 작업 시간이 `4.0~6.1배` 단축되었습니다. [화면별 측정 결과](MEASUREMENTS.md) · [설정 창의 화질 비교와 최적화](OPTIMIZATION.md)
 
 ## 호환성과 이전
 
-3.0과 3.1은 같은 공개 API를 씁니다. 3.0 사용자는 설치한 스킬이나 플랫폼별 렌더러 파일을 새 버전으로 교체하세요. SwiftUI는 Swift와 Metal 파일을 함께 갱신하세요.
+3.0, 3.1과 3.2는 같은 공개 API를 씁니다. 기존 3.x 사용자는 설치한 스킬이나 플랫폼별 렌더러 파일을 새 버전으로 교체하세요. SwiftUI는 Swift와 Metal 파일을 함께 갱신하세요.
 
 3.0에서 스킬과 공개 API의 이름이 바뀌었습니다. 2.x 태그의 소스를 사용 중이면 플랫폼별 파일과 호출부를 함께 갱신하세요.
 
@@ -154,7 +152,7 @@ bash tools/encode-gallery.sh gallery-motion
 [렌즈 비교 도구](tools/prism.mjs)는 같은 위치에서 세 모양을 캡처하고 키보드, 탭, 테마, 사진 변경과 대체 렌더러를 점검합니다. [앱](tools/capture.mjs)과 [갤러리](tools/gallery.mjs) 촬영 도구는 예제의 버튼, 키보드와 마우스 입력으로 장면을 만듭니다. [앱](tools/encode.sh)과 [갤러리](tools/encode-gallery.sh) 인코딩 도구는 브라우저 프레임을 WebP와 무음 MP4로 묶습니다. 영상은 일정한 간격으로 샘플링한 결과이며 기기의 실시간 성능 측정치는 아닙니다.
 
 - [자동 검사](skills/glassomui/scripts/check.mjs)는 색 분산을 꺼도 남는 굴절, 광원 이동, 단색의 중립성, 손잡이 경계, 터치 입력, 화면 맞춤과 접근성 설정 복원을 확인합니다.
-- 3.1 앱 예제는 Chromium과 Linux WebKitGTK에서 확인했습니다. Android용 Java 코드는 SDK 36으로 컴파일했고, AGSL은 Skia에서 실행했습니다. 독립 GLSL과 웹 렌더러의 좌표도 비교했습니다. 이번 버전은 Android 에뮬레이터, 실제 Android와 iPhone, Safari, Xcode의 SwiftUI·Metal 빌드까지 확인하지 못했습니다.
+- 3.2 앱 예제와 Prism은 Windows Chrome 159(WebGL 2 및 Canvas 2D 폴백)에서 `check.mjs`, `prism.mjs`, `measure.mjs` 및 독립 `glass.frag` WebGL 2 컴파일로 확인했습니다. 실물 Android·iPhone, Safari, Android 에뮬레이터, Xcode의 SwiftUI·Metal 빌드는 이번 검증 범위에 포함되지 않았습니다.
 
 ### 내 화면의 성능 재기
 

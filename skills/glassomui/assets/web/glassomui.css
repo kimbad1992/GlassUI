@@ -127,7 +127,7 @@
 [data-xg-output] {font-variant-numeric:tabular-nums;text-align:end}
 [data-xg-opacity] {
   --xg-knob:48px;position:relative;display:grid;align-items:center;min-width:0;direction:ltr;
-  color:var(--xg-progress);border-radius:24px;
+  color:var(--xg-progress);border-radius:24px;contain:style;
 }
 [data-xg-opacity] input[type=range] {
   position:relative;appearance:none;-webkit-appearance:none;

@@ -1,4 +1,4 @@
-/** GlassomUI 3.1 | 실제 배경, 굴절 유리, 전경을 별도 레이어에서 합성한다.
+/** GlassomUI 3.2 | 실제 배경, 굴절 유리, 전경을 별도 레이어에서 합성한다.
  * 의존성과 네트워크 요청 없음. DOM이 준비된 뒤 GlassomUI.mount(root, options).
  * 공개 API와 적용 예시는 references/web.md 및 assets/demo/를 참조한다.
  */
@@ -84,7 +84,18 @@ function mount(root, config={}) {
   // 손잡이와 도크는 실제로 밑을 지나가는 그림을 분산한다. 좌표 지도 B는
   // 가장자리에서의 혼합률만 담고 화면의 색이나 반사 이미지를 보관하지 않는다.
   let spectralPower = dispersion ? .375 : 0;
-  let level,haze = '4px';
+  let level,haze = '4px',veilTimer = 0;
+  function applyVeilVars(a, frostPx) {
+    const val = String(a);
+    for (const [node, entry] of items) {
+      if (entry.input) node.style.setProperty('--xg-veil', val);
+    }
+    for (const el of mounted) {
+      if (el.matches('.xg-panel,.xg-lens,.xg-thumb,.xg-knob')) continue;
+      el.style.setProperty('--xg-veil', val);
+      el.style.setProperty('--xg-frost', frostPx);
+    }
+  }
   function maskMatrix(power) {
     return '0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 ' + power + ' 0 0';
   }
@@ -100,8 +111,14 @@ function mount(root, config={}) {
     if(level!==a){
       level=a;
       haze=(4.65 * smooth(clamp(a / .62, 0, 1))).toFixed(3) + 'px';
-      root.style.setProperty('--xg-veil',String(a));
-      root.style.setProperty('--xg-frost',haze);
+      applyVeilVars(a, haze);
+      // Mirror on root only after rapid input settles, avoiding full-tree style recalc during 120fps drags.
+      clearTimeout(veilTimer);
+      veilTimer = setTimeout(() => {
+        if (dead) return;
+        root.style.setProperty('--xg-veil', String(level));
+        root.style.setProperty('--xg-frost', haze);
+      }, 120);
     }
     requestPaint();
   }
@@ -521,8 +538,8 @@ function mount(root, config={}) {
       if (Math.abs(u) >= kw / 2) { ctx.lineTo(x,cy+y); return; }
       // 광선이 읽는 점을 고정하고, 그 점이 보이는 표면 위치를 이분법으로 찾는다.
       let lo = 0, hi = 1, dx, dy;
-      for (let i = 0; i < 10; i++) {
-        const k = (lo + hi) / 2;
+      for (let i = 0; i < 6; i++) {
+        const k = (lo + hi) * .5;
         dx = u / (1 - knobX * k);
         dy = y / (1 - knobY * k);
         const end = Math.max(0, Math.abs(dx) - flat);
@@ -535,13 +552,19 @@ function mount(root, config={}) {
       if (span <= 0) return;
       const cap = Math.min(thickness / 2,span / 2), a = start+cap, b = start+span-cap;
       const from = Math.max(a,cx-kw/2), to = Math.min(b,cx+kw/2);
+      const step = Math.max(1, (to - from) / Math.max(1, Math.ceil((to - from) / 1.5)));
       ctx.beginPath();
       for (let side = 0; side < 2; side++) {
         const v = side ? cap : -cap;
         point(side ? b : a,v);
-        for (let i = 0; i <= to-from; i++) point(side ? to-i : from+i,v);
-        for (let i = 0; i <= 20; i++) {
-          const t = Math.PI * (i / 20 + side - .5);
+        if (to > from) {
+          for (let pos = 0; pos <= to - from + .01; pos += step) {
+            const p = Math.min(pos, to - from);
+            point(side ? to - p : from + p, v);
+          }
+        }
+        for (let i = 0; i <= 14; i++) {
+          const t = Math.PI * (i / 14 + side - .5);
           point((side ? a : b) + cap*Math.cos(t),cap*Math.sin(t));
         }
       }
@@ -563,7 +586,8 @@ function mount(root, config={}) {
     const ctx = canvas.getContext('2d',{willReadFrequently:true});
     const switching = box.matches('[data-xg-switch]');
     const input = box.querySelector('input');
-    let key = '';
+    let key = '', styleCache = null, styleTheme = '';
+    function invalidateTrackStyle() { styleCache = null; requestPaint(); }
     function paint() {
       const field = panes.get(el)?.field;
       if (!field || !box.offsetWidth || !el.offsetWidth) {
@@ -577,11 +601,22 @@ function mount(root, config={}) {
       const on = box.getAttribute('aria-checked') === 'true';
       const value = input?.valueAsNumber;
       const track = input && box.querySelector('.xg-line');
-      const style = track && getComputedStyle(track);
       if (slider && !track) return;
-      const line = track?.getBoundingClientRect();
-      const sigma=parseFloat(getComputedStyle(el).getPropertyValue('--xg-frost'))||0;
-      const id = [w,h,left,top,kw,kh,on,value,style?.backgroundColor,style?.color,line?.width,line?.height,sigma,spectralPower,field?.key].join('/');
+      const themeSig = (root.dataset.xgTone || '') + '|' + (root.dataset.xgContrast || '') + '|' + w + 'x' + h;
+      if (!styleCache || styleTheme !== themeSig) {
+        const style = track && getComputedStyle(track);
+        const line = track?.getBoundingClientRect();
+        styleCache = {
+          bg: style?.backgroundColor, color: style?.color,
+          lineLeft: line ? (line.left - rect.left) * w / rect.width : 0,
+          lineWidth: line ? line.width * w / rect.width : 0,
+          lineHeight: line ? line.height * h / rect.height : 0,
+          sigma: slider ? 0 : (parseFloat(getComputedStyle(el).getPropertyValue('--xg-frost')) || 0)
+        };
+        styleTheme = themeSig;
+      }
+      const {bg, color, lineLeft, lineWidth, lineHeight, sigma} = styleCache;
+      const id = [w,h,left,top,kw,kh,on,value,bg,color,lineWidth,lineHeight,sigma,spectralPower,field?.key].join('/');
       if (el.getAnimations().some(a => a.playState === 'running')) requestPaint();
       if (key === id) return;
       key = id;
@@ -598,8 +633,8 @@ function mount(root, config={}) {
       }
       ctx.scale(W/w,H/h);
       if (slider) {
-        refractedTrack(ctx,left+kw/2,top+kh/2,kw,kh,(line.left-rect.left)*w/rect.width,
-          line.width*w/rect.width,line.height*h/rect.height,value,style);
+        refractedTrack(ctx,left+kw/2,top+kh/2,kw,kh,lineLeft,
+          lineWidth,lineHeight,value,{backgroundColor:bg,color});
         // 막대와 겹친 부분에도 손잡이와 같은 반사를 한 번만 입힌다.
         ctx.globalCompositeOperation='source-atop';
         ctx.drawImage(field.rim,left,top,kw,kh);
@@ -620,7 +655,7 @@ function mount(root, config={}) {
       distort(out,src,field,w,h,left,top,kw,kh,el.offsetWidth,el.offsetHeight,sigma>.12);
       ctx.putImageData(out,0,0);
     }
-    const resize = new ResizeObserver(requestPaint);
+    const resize = new ResizeObserver(invalidateTrackStyle);
     resize.observe(box);
     const changes=new MutationObserver(requestPaint);
     changes.observe(box,{attributes:true,attributeFilter:['aria-checked']});
@@ -817,8 +852,8 @@ const Wallpaper=(()=>{
     if(!isPhoto(state.background))return;
     captureLight?.(ctx.canvas);
     const shade=ctx.createLinearGradient(0,0,0,Math.min(height*.4,190));
-    shade.addColorStop(.32,light?'#f2f6ff84':'#05132771');
-    shade.addColorStop(1,light?'#f2f6ff52':'#0611243d');
+    shade.addColorStop(.32,light?'#f2f6ff4c':'#05132771');
+    shade.addColorStop(1,light?'#f2f6ff20':'#0611243d');
     ctx.fillStyle=shade;ctx.fillRect(0,0,width,height);
     balancePhoto(ctx,width,height,light);
   }
@@ -835,13 +870,13 @@ const Wallpaper=(()=>{
     let backdrop=surface,radiance=null;
     g.setTransform(width/w,0,0,height/h,0,0);
     // 명암 보정 전 저주파만 보존해 글자와 가는 무늬에 가짜 색이 생기지 않게 한다.
-    draw(g,w,h,light,dispersion?src=>{radiance=copyOf(diffuse(src,w,h,4.65,true))}:null);
+    draw(g,w,h,light,dispersion?src=>{radiance=copyOf(diffuse(src,w,h,5.2,true))}:null);
     if(balance&&!light){
       backdrop=copyOf(surface);
       balancePhoto(g,w,h,false);
       g.globalAlpha=.16;g.drawImage(backdrop,0,0,w,h);g.globalAlpha=1;
     }
-    return {surface,soft:copyOf(diffuse(surface,w,h,4.65,!!dispersion)),backdrop,radiance};
+    return {surface,soft:copyOf(diffuse(surface,w,h,2.35,!!dispersion)),backdrop,radiance};
   }
   const release=()=>{passX.width=passX.height=1};
   return {scene,original,release,get hasImage(){return isPhoto(state.background)}};
@@ -852,9 +887,14 @@ const renderer=(()=>{
 // inset is guaranteed to be flat in both the old and new scroll positions.
 function prismBand(width,height,r) {
   const short=Math.min(width,height)*.5;
-  if(short<125)return short;
-  const reach=r<.84*short?Math.min(76,1.38*Math.min(72,.67*short+.21*r)):0;
-  return Math.max(Math.min(.98*r,48),reach,Math.min(28,short));
+  const ratio=r/Math.max(.5,short);
+  const aspect=Math.abs(width-height)/Math.max(1,2*short);
+  // Circles, squircles, and pills carry smooth full-body curvature across their short axis.
+  if(ratio>.79||((ratio>.29&&ratio<.97&&aspect<.66)))return short;
+  const R=clamp(.62*r+22,26,48);
+  const bCorner=clamp(.96*r+26,38,56);
+  const slabBand=Math.max(bCorner+6,R*1.24);
+  return Math.min(short,Math.max(slabBand,28));
 }
 function flatInset(width,height,r) {
   const band=prismBand(width,height,r);
@@ -866,12 +906,15 @@ const ramp=(lo,hi,x)=>{
   return t*t*(3-2*t);
 };
 function paneField(w,h,r,view) {
-  const small=Math.min(w,h)/2;
-  const slab=1-ramp(.39,.84,r/small);
-  const R=Math.min(72,.67*small+.21*r);
-  return {w:w*.5,h:h*.5,r,view,slab,R,
-    disk:ramp(.81,1,r/small)*(1-ramp(.02,.84,Math.abs(w-h)/(2*small))),
-    depth:Math.max(.5,Math.min(34,.94*r)*(1-slab)+R*.706*slab)};
+  const small=Math.min(w,h)*.5;
+  const ratio=r/Math.max(.5,small);
+  const aspect=Math.abs(w-h)/Math.max(1,2*small);
+  const slab=1-ramp(.36,.82,ratio);
+  const disk=ramp(.80,.99,ratio)*(1-ramp(.02,.78,aspect));
+  const squircle=ramp(.30,.62,ratio)*(1-ramp(.78,.96,ratio))*(1-ramp(.08,.65,aspect));
+  const R=clamp(.62*r+22,26,48)*(1-squircle)+Math.min(56,.88*r+12)*squircle;
+  const depth=Math.max(.5,Math.min(34,.92*r)*(1-slab)+clamp(.65*r+14,18,36)*slab);
+  return {w:w*.5,h:h*.5,r,view,slab,disk,squircle,R,depth};
 }
 function meniscusOffset(f,bevel,lip,pExp,capRatio) {
   if(f<=0)return 0;
@@ -883,50 +926,73 @@ function meniscusOffset(f,bevel,lip,pExp,capRatio) {
   const cap=Math.max(.5,capRatio*bevel);
   return raw*cap/Math.sqrt(raw*raw+cap*cap);
 }
-// Same three surfaces as prismRay in the fragment shader. No per-pixel
-// allocation, no dependence on the number of frames or the order of panes.
+// Full-body 4-shape differentiated liquid-glass surfaces: Card, Squircle, Capsule, Circle.
 function tracePane(out,field,b,a,nx,ny,d) {
-  const {w,h,r,slab,disk,R,view}=field,vx=view.x,vy=view.y;
+  const {w,h,r,slab,disk,squircle,R,view}=field,vx=view.x,vy=view.y;
   const x=Math.max(-1,Math.min(1,b/w)),y=Math.max(-1,Math.min(1,a/h));
-  const halfShort=Math.min(w,h);
-  const dome=(1-ramp(95,125,halfShort))*.04*Math.max(0,1-(x*x+y*y));
   let dx=0,dy=0,slope=0,bend=0;
   if(slab<1){
-    const bevel=Math.max(.5,Math.min(.98*r,48));
+    const horiz=w>=h;
+    const endCap=Math.pow(Math.abs(horiz?nx:ny),1.5);
+    const bFlank=Math.max(.5,Math.min(.95*r,50));
+    const bEnd=Math.max(.5,Math.min(r,54));
+    const bevel=bFlank+(bEnd-bFlank)*endCap;
     const f=Math.max(0,Math.min(1,1-d/bevel));
-    const off=meniscusOffset(f,bevel,1.75,1.70,.72);
-    const z=nx*y-ny*x,diag=2*nx*ny;
-    dx=nx*off+b*dome;dy=ny*off+a*dome;
-    slope=f;bend=ramp(0,1,1.38*z*z+diag*diag);
+    const lip=1.38+(1.28-1.38)*endCap;
+    const pExp=1.38+(1.34-1.38)*endCap;
+    const capR=.54+(.48-.54)*endCap;
+    const off=meniscusOffset(f,bevel,lip,pExp,capR);
+    // Smooth full-height cylindrical barrel curvature along the short axis (zero S-twist along long axis).
+    const sCoord=horiz?a:b, sNorm=Math.abs(horiz?y:x);
+    const barrel=sCoord*.115*(1-.34*sNorm)*(1-.55*endCap);
+    const endCore=ramp(.05,.95,endCap);
+    const pull=.065*endCore*f*(1-.45*f);
+    const z=nx*y-ny*x;
+    dx=nx*off+b*pull+(horiz?0:barrel);
+    dy=ny*off+a*pull+(horiz?barrel:0);
+    slope=Math.max(f,.28*sNorm*(1-endCap));
+    bend=ramp(0,1,.88*endCap+.52*z*z);
     if(disk>0){
-      const qb=Math.max(.5,Math.min(.96*r,48));
+      const radNorm=Math.min(1,Math.hypot(b,a)/Math.max(1,r));
+      const qb=Math.max(.5,Math.min(r,56));
       const q=Math.max(0,Math.min(1,1-d/qb));
-      const size=-meniscusOffset(q,qb,1.65,1.45,.74);
+      const domePull=.24*Math.min(r,72)*radNorm*(1-.28*radNorm*radNorm);
+      const size=-(domePull+meniscusOffset(q,qb,1.68,1.32,.72));
       const skew=nx*vy-ny*vx;
-      const sweep=.05*skew*q;
+      const sweep=.04*skew*q;
       const factor=size/Math.sqrt(1+sweep*sweep);
       dx+=((nx-ny*sweep)*factor-dx)*disk;
       dy+=((ny+nx*sweep)*factor-dy)*disk;
-      slope+=(q-slope)*disk;bend+=(1-bend)*disk;
+      slope+=(Math.max(q,.44*radNorm)-slope)*disk;bend+=(1-bend)*disk;
     }
   }
   if(slab>0){
     const ex=Math.max(0,w-Math.abs(b)),ey=Math.max(0,h-Math.abs(a));
-    const ax=Math.max(.5,Math.min(w*.945,R)),ay=Math.max(.5,Math.min(h*.945,R));
+    const ax=Math.max(.5,Math.min(w*.94,R)),ay=Math.max(.5,Math.min(h*.94,R));
     const u=1-ex/ax,v=1-ey/ay;
-    const rx=.5*(u+Math.sqrt(u*u+.034)),ry=.5*(v+Math.sqrt(v*v+.034));
+    const rx=.5*(u+Math.sqrt(u*u+.028)),ry=.5*(v+Math.sqrt(v*v+.028));
     const length=Math.max(.0001,Math.sqrt(rx*rx+ry*ry));
-    const mx=Math.sign(b)*ramp(0,.175,Math.abs(x))*rx/length;
-    const my=Math.sign(a)*ramp(0,.175,Math.abs(y))*ry/length;
-    const curve=2*Math.abs(mx*my),near=Math.min(ex,ey);
-    const face=near+(d-near)*ramp(0,1,curve);
-    const dist=face+(Math.max(0,(1-length)*R)-face)*.48*(1-ramp(.55,1.06,length));
-    const bevel=Math.max(.5,Math.min(62,R*.884));
+    const mx=Math.sign(b)*ramp(0,.15,Math.abs(x))*rx/length;
+    const my=Math.sign(a)*ramp(0,.15,Math.abs(y))*ry/length;
+    const corner=2*Math.abs(mx*my),near=Math.min(ex,ey);
+    const face=near+(d-near)*ramp(0,1,corner);
+    const dist=face+(Math.max(0,(1-length)*R)-face)*.46*(1-ramp(.55,1.05,length));
+    const bEdge=clamp(.72*r+22,28,46),bCorner=clamp(.96*r+26,38,56);
+    const cMix=ramp(0,.85,corner);
+    const bevelBase=bEdge+(bCorner-bEdge)*cMix;
+    const bevel=Math.max(.5,bevelBase+(Math.min(.90*r,50)-bevelBase)*squircle);
     const f=Math.max(0,Math.min(1,1-dist/bevel));
-    const off=meniscusOffset(f,bevel,1.75,1.75,.72);
-    const moveX=mx*off+b*dome,moveY=my*off+a*dome;
+    const lip=(.95+(1.30-.95)*corner)*(1-squircle)+1.34*squircle;
+    const pExp=(1.44+(1.34-1.44)*corner)*(1-squircle)+1.32*squircle;
+    const capR=(.38+(.48-.38)*corner)*(1-squircle)+.54*squircle;
+    const off=meniscusOffset(f,bevel,lip,pExp,capR);
+    const cDome=Math.max(0,1-(x*x+y*y));
+    const cush=-.085*squircle*cDome;
+    const moveX=mx*off+b*cush,moveY=my*off+a*cush;
+    const slabSlope=Math.max(f,.32*squircle*cDome);
+    const slabTurn=Math.min(1,corner*.92+.32*squircle+.14*Math.abs(x)*(1-Math.abs(y)));
     dx+=(moveX-dx)*slab;dy+=(moveY-dy)*slab;
-    slope+=(f-slope)*slab;bend+=(Math.min(1,curve+.58*mx*mx+.166*Math.abs(x))-bend)*slab;
+    slope+=(slabSlope-slope)*slab;bend+=(slabTurn-bend)*slab;
   }
   out.x=dx;out.y=dy;out.slope=slope;out.turn=bend;
 }
@@ -950,7 +1016,7 @@ const RasterLens=(()=>{
      pix.set(scene.subarray(start,start+4*(x2-x)),start);
    }
  }
- const mid=[0,0,0],red=[0,0,0],blue=[0,0,0],mirror=[0,0,0],glow=[0,0,0],halo=[0,0,0];
+ const mid=[0,0,0],red=[0,0,0],blue=[0,0,0],envOut=[0,0,0],envL1=[0,0,0],envR1=[0,0,0],envL2=[0,0,0],envR2=[0,0,0],envL=[0,0,0],envR=[0,0,0],glow=[0,0,0],halo=[0,0,0],rimTint=[1,1,1];
  const luma=c=>c[0]*.224+c[1]*.693+c[2]*.083;
  function spectrum(target,src,x,y,dx,dy,scale){
    sample(src,red,x+dx,y+dy);
@@ -971,78 +1037,99 @@ const RasterLens=(()=>{
    const tl=(1-fx)*(1-fy)/255,tr=fx*(1-fy)/255,bl=(1-fx)*fy/255,br=fx*fy/255;
    for(let i=0;i<3;i++)out[i]=src[a+i]*tl+src[b+i]*tr+src[d+i]*bl+src[e+i]*br;
  }
-  function transmit(rgb,opt,radius,d,ratio,power,x,y,u,v,rimW,view){
-   const len=Math.sqrt(opt.x*opt.x+opt.y*opt.y),denom=Math.max(.0001,len);
-   const ax=opt.x/denom,ay=opt.y/denom,along=v*ax-u*ay;
-   const dispW=rimW*1.35;
-   const span=Math.min(5.2,len*(.14+.004*rimW)+.38*opt.slope)*ratio;
-   const dx=(ax-.36*along*ay)*span,dy=(ay+.36*along*ax)*span;
+  // Contour-sliding 2-stage TIR rim waveguide + delicate 1-pass chromatic dispersion (matches WebGL2).
+  function probeRim(resObj,rgb,opt,field,d,ratio,power,veil,x,y,cx,cy,ox,oy,u,v,nx,ny,axDir,ayDir){
+   const len=Math.hypot(opt.x,opt.y),rnX=len>.001?opt.x/len:nx,rnY=len>.001?opt.y/len:ny;
+   const signOut=(rnX*nx+rnY*ny)<0?-1:1;
+   const oX=rnX*signOut,oY=rnY*signOut,tX=-oY,tY=oX;
+   const wrapCurve=ramp(.06,.85,opt.turn);
+   const rC=Math.max(18,field.r);
+   const coreX=Math.max(0,field.w-field.r),coreY=Math.max(0,field.h-field.r);
+   const probeR=clamp(.42*field.r+8,10,34)*ratio;
+   const arc1=clamp((.38+.42*wrapCurve)*rC,18,44);
+   const arc2=clamp((.85+.85*wrapCurve)*rC,42,158);
+   const drop1=Math.min(rC*.30,wrapCurve*arc1*.22);
+   const drop2=Math.min(rC*.46,wrapCurve*arc2*.30);
+   const axLoc=ox/ratio,ayLoc=oy/ratio;
+   function sampleContour(out,stepX,stepY){
+     const qx=axLoc+stepX,qy=ayLoc+stepY;
+     const ccx=clamp(qx,-coreX,coreX),ccy=clamp(qy,-coreY,coreY);
+     const vx=qx-ccx,vy=qy-ccy,vl=Math.hypot(vx,vy);
+     const rx=vl>.001?ccx+vx*(field.r/vl):qx,ry=vl>.001?ccy+vy*(field.r/vl):qy;
+     sample(environment,out,cx+rx*ratio,cy+ry*ratio);
+   }
+   sample(environment,envOut,x+oX*probeR,y+oY*probeR);
+   sampleContour(envL1,tX*arc1+oX*(3-drop1),tY*arc1+oY*(3-drop1));
+   sampleContour(envR1,-tX*arc1+oX*(3-drop1),-tY*arc1+oY*(3-drop1));
+   sampleContour(envL2,tX*arc2+oX*(3-drop2),tY*arc2+oY*(3-drop2));
+   sampleContour(envR2,-tX*arc2+oX*(3-drop2),-tY*arc2+oY*(3-drop2));
    const sx=x-opt.x*ratio,sy=y-opt.y*ratio;
    sample(sharp,mid,sx,sy);
-   const path=Math.min(radius*.92,40)*(.30+opt.slope*opt.slope*(.52+.38*opt.turn))*ratio;
-   const ex=x+(ax-ay*along*.18)*path,ey=y+(ay+ax*along*.18)*path;
-   const base=luma(mid);
-   sample(environment,mirror,ex,ey);
-   const focus=ramp(.016,.32,Math.abs(luma(mirror)-base));
-   const reach=dispW+6*focus;
-   spectrum(glow,sharp,sx,sy,dx*.91,dy*.91,1.073/.91);
-   const gain=power*.5*(1-ramp(.35,reach,d))*(.88+.22*opt.turn)*(1+.15*(rimW/18));
-   rgb[0]+=glow[0]*gain;rgb[2]+=glow[2]*gain;
-   if(d>=reach)return 0;
-   const scale=.62+.72*opt.slope,shift=1.85*opt.slope*ratio;
-   const baseMid=[mid[0],mid[1],mid[2]];
-   for(let c=0;c<3;c++){const e=mirror[c];glow[c]+=mid[c];mid[c]=e;}
-   spectrum(mirror,environment,ex,ey,ay*shift-dx*scale,-ax*shift-dy*scale,1);
-   // Polar-arc fiber-optic rim-wrap: ensure inward curve hugs circle, pill ends and rect corners.
-   const wrapCurve=ramp(.04,.85,opt.turn);
-   const lipFade=1-ramp(14,28,d);
-   const wrapEnv=Math.exp(-d/Math.max(4.6,rimW*.84))*lipFade;
-   const diagLit=Math.min(1,Math.abs(ax*view.lx+ay*view.ly))**1.8;
-   const rC=Math.max(18,radius)*ratio;
-   const maxArc=Math.min(84*ratio,(.40+.82*wrapCurve)*rC);
-   const outSign=(ax*(u)+ay*(v))<0?-1:1;
-   const oX=ax*outSign,oY=ay*outSign;
-   const tx=-oY,ty=oX;
-   const th1=maxArc*.34/rC,th2=maxArc*.68/rC,th3=maxArc/rC;
-   const s1=Math.sin(th1)*rC,c1=(1-Math.cos(th1))*wrapCurve*rC;
-   const s2=Math.sin(th2)*rC,c2=(1-Math.cos(th2))*wrapCurve*rC;
-   const s3=Math.sin(th3)*rC,c3=(1-Math.cos(th3))*wrapCurve*rC;
-   const p1=[0,0,0],p2=[0,0,0],p3=[0,0,0],p4=[0,0,0],p5=[0,0,0],p6=[0,0,0];
-   sample(environment,p1,x+tx*s1-oX*c1,y+ty*s1-oY*c1);
-   sample(environment,p2,x-tx*s1-oX*c1,y-ty*s1-oY*c1);
-   sample(environment,p3,x+tx*s2-oX*c2,y+ty*s2-oY*c2);
-   sample(environment,p4,x-tx*s2-oX*c2,y-ty*s2-oY*c2);
-   sample(environment,p5,x+tx*s3-oX*c3,y+ty*s3-oY*c3);
-   sample(environment,p6,x-tx*s3-oX*c3,y-ty*s3-oY*c3);
-   const wL=[0,0,0],wR=[0,0,0],wrapCol=[0,0,0],wrapSat=[0,0,0];
+   const scoreOf=c=>{
+     const sat=Math.max(c[0],c[1],c[2])-Math.min(c[0],c[1],c[2]);
+     const diff=Math.max(Math.abs(c[0]-mid[0]),Math.abs(c[1]-mid[1]),Math.abs(c[2]-mid[2]));
+     return sat*.85+luma(c)*.72+diff*1.65;
+   };
+   const eL1=scoreOf(envL1)**3,eL2=scoreOf(envL2)**3,wL2=(eL2+.001)/(eL1+eL2+.002);
+   const eR1=scoreOf(envR1)**3,eR2=scoreOf(envR2)**3,wR2=(eR2+.001)/(eR1+eR2+.002);
    for(let c=0;c<3;c++){
-     wL[c]=.45*p1[c]+.35*p3[c]+.20*p5[c];
-     wR[c]=.45*p2[c]+.35*p4[c]+.20*p6[c];
+     envL[c]=envL1[c]+(envL2[c]-envL1[c])*wL2;
+     envR[c]=envR1[c]+(envR2[c]-envR1[c])*wR2;
    }
-   const cL=Math.max(wL[0],wL[1],wL[2])-Math.min(wL[0],wL[1],wL[2])+luma(wL)*.35;
-   const cR=Math.max(wR[0],wR[1],wR[2])-Math.min(wR[0],wR[1],wR[2])+luma(wR)*.35;
-   const sideW=(cL+.08)/(cL+cR+.16);
-   for(let c=0;c<3;c++)wrapCol[c]=wR[c]+(wL[c]-wR[c])*sideW;
-   const wLum=luma(wrapCol);
-   let wDiff=0;
+   const lMid=luma(mid),lOut=luma(envOut),lL=luma(envL),lR=luma(envR);
+   const peakLum=Math.max(lOut,lL,lR);
+   const lumRange=Math.max(Math.abs(lOut-lMid),Math.abs(lL-lR)*.92);
+   const bgBright=ramp(.20,.86,peakLum);
+   const gX=oX*(lOut-lMid)*1.6+tX*(lL-lR)*1.5,gY=oY*(lOut-lMid)*1.6+tY*(lL-lR)*1.5;
+   const gMag=Math.hypot(gX,gY);
+   const llX=axDir*.36+gX*2.3,llY=ayDir*.36+gY*2.3,llLen=Math.max(.0001,Math.hypot(llX,llY));
+   const ldX=llX/llLen,ldY=llY/llLen;
+   const align=Math.min(1,Math.abs(oX*ldX+oY*ldY))**2.0;
+   const sceneHot=clamp(bgBright*(.46+.54*align)+ramp(.03,.30,gMag)*.48,0,1);
+   const sOut=scoreOf(envOut),sL=scoreOf(envL),sR=scoreOf(envR);
+   const sideW=(sL**3+.001)/(sL**3+sR**3+.002);
+   const waveW=clamp(.52+.40*wrapCurve+.34*(Math.max(sL,sR)-sOut),.38,.96);
+   const rimC=[0,0,0];
    for(let c=0;c<3;c++){
-     wrapSat[c]=Math.max(0,Math.min(1,wLum+(wrapCol[c]-wLum)*1.38));
-     wDiff=Math.max(wDiff,Math.abs(wrapSat[c]-baseMid[c]));
+     const side=envR[c]+(envL[c]-envR[c])*sideW;
+     rimC[c]=envOut[c]+(side-envOut[c])*waveW;
    }
-   const wrapFocus=ramp(.015,.22,wDiff);
-   const rimLift=(.18+.26*diagLit)*wrapEnv*wrapFocus;
-   const wrapAmt=power*wrapEnv*(.46+.40*wrapCurve)*wrapFocus;
-   const coat=peak((d-2.2)/Math.max(6,reach*.82))*(.20+.34*opt.turn)*focus*power;
-   const at=4*(Math.min(H-1,Math.max(0,y))*W+Math.min(W-1,Math.max(0,x)));
-   const flare=power*peak((d-2.8)/Math.max(5.5,reach*.72))*.32*focus*(.78+.42*opt.turn);
+   const rLum=luma(rimC);
+   let chromaContrast=0;
    for(let c=0;c<3;c++){
-     const env=mid[c]+.48*power*mirror[c];
-     const wrapped=Math.max(0,Math.min(1,wrapSat[c]+rimLift*(.45+.55*wrapSat[c])));
-     rgb[c]+=coat*(env-rgb[c]);
-     rgb[c]+=wrapAmt*(wrapped-rgb[c]);
-     halo[c]=flare*Math.max(0,.54*env+.74*glow[c]-.38*sharp[at+c]/255);
+     rimTint[c]=clamp(rLum+(rimC[c]-rLum)*1.62,0,1);
+     chromaContrast=Math.max(chromaContrast,Math.abs(rimTint[c]-mid[c]));
    }
-   return power*focus*(.26+.30*opt.turn);
+   const focus=ramp(.014,.22,Math.max(lumRange,chromaContrast*.98));
+   const pastelGuard=1-ramp(.76,.96,lMid)*.58;
+   halo[0]=halo[1]=halo[2]=0;
+   let finish=0;
+   if(power>0){
+     const shapeDisp=(.46+.52*opt.turn)*field.slab+.98*(1-field.slab);
+     const dispReach=11+11*clamp(.35+.45*opt.turn+.25*sceneHot,0,1);
+     if(d<dispReach){
+       const span=Math.min(3.2,len*.10+.26*opt.slope)*(.78+.38*sceneHot)*ratio;
+       const along=v*oX-u*oY;
+       const dx=(rnX+.28*along*tX)*span,dy=(rnY+.28*along*tY)*span;
+       spectrum(glow,sharp,sx,sy,dx*.88,dy*.88,1.08/.88);
+       const shoulder=(1-ramp(.35,dispReach,d))*ramp(.02,.24,opt.slope);
+       const gain=power*.52*shoulder*shapeDisp*(.74+.50*focus);
+       rgb[0]+=glow[0]*gain;rgb[2]+=glow[2]*gain;
+     }
+     // Translucent chromatic TIR waveguide ribbon hugging outer bezel (vivid color, never chalky white).
+     const lipFade=1-ramp(10,22,d);
+     const tubeW=3.8+3.8*wrapCurve+2.0*sceneHot;
+     const rimBand=Math.exp(-d/tubeW)*lipFade;
+     const wrapAmt=power*rimBand*focus*pastelGuard*(.38+.44*wrapCurve)*(.58+.42*sceneHot)*(1-veil*.45);
+     const lift=(.15+.32*sceneHot)*(.42+.58*focus)*(.68+.42*opt.turn)*pastelGuard;
+     const bounce=power*peak((d-1.4)/Math.max(3.8,tubeW))*lift;
+     for(let c=0;c<3;c++){
+       rgb[c]+=wrapAmt*(rimTint[c]-rgb[c]);
+       halo[c]=bounce*rimTint[c];
+     }
+     finish=power*focus*(.20+.32*sceneHot+.20*opt.turn);
+   }
+   resObj.ldX=ldX;resObj.ldY=ldY;resObj.bgBright=bgBright;resObj.sceneHot=sceneHot;resObj.focus=focus;resObj.finish=finish;resObj.pastelGuard=pastelGuard;
   }
  // A floating layer has its own destination. Its rays still read the complete
  // scene, including the pixels outside the layer, just like the GPU path.
@@ -1068,11 +1155,15 @@ const RasterLens=(()=>{
    const y2=dst?y1+dst.image.height:Math.min(clip?.y2??H,Math.ceil(y0+tall)+1);
    const cx=x0+wide/2,cy=y0+tall/2,rad=radius*ratio;
    const band=prismBand(r.width,r.height,radius)*ratio;
-   const view=incidence(r.width,r.height,radius,2*(dst?dst.x*ratio:cx)/W-1,2*(dst?dst.y*ratio:cy)/H-1);
+   const pcx=dst?dst.x:r.left+r.width*.5,pcy=dst?dst.y:r.top+r.height*.5;
+   const view=incidence(r.width,r.height,radius,2*(pcx*ratio)/W-1,2*(pcy*ratio)/H-1);
+   const drift=.42*Math.sin(pcx*.0065+pcy*.0042)+.24*Math.cos(pcx*.0031-pcy*.0079);
+   const cd=Math.cos(drift),sd_=Math.sin(drift);
+   const axDir=view.lx*cd-view.ly*sd_,ayDir=view.lx*sd_+view.ly*cd;
    const output=dst?dst.image.data:pix,alpha=dst?.rail?0:veil,shade=dst&&!dst.rail?dst.tint[3]:0;
    const field=paneField(r.width,r.height,radius,view);
-   const edgeX=wide*.5-rad,edgeY=tall*.5-rad,opt={};
-   const mist=ramp(0,.62,veil),milk=[251,251,254],rgb=[0,0,0],soft=[0,0,0];
+   const edgeX=wide*.5-rad,edgeY=tall*.5-rad,opt={},rimInfo={};
+   const mist=ramp(.22,1,veil)*.56,milk=[251,251,254],rgb=[0,0,0],soft=[0,0,0];
    const clear=(1-mist)*(1-veil),haze=mist*(1-veil);
    const inset=flatInset(r.width,r.height,radius)*ratio;
    const flatL=Math.max(x1,Math.ceil(x0+inset)),flatR=Math.min(x2,Math.floor(x0+wide-inset));
@@ -1124,29 +1215,34 @@ const RasterLens=(()=>{
          const intensity=.65*ramp(.16,.88,opt.slope);
          for(let c=0;c<3;c++)rgb[c]+=intensity*(soft[c]-rgb[c]);
        }
-       const rLen=Math.hypot(opt.x,opt.y),dirX=rLen>.001?opt.x/rLen:nx,dirY=rLen>.001?opt.y/rLen:ny;
-       const diagLit=Math.min(1,Math.abs(dirX*view.lx+dirY*view.ly))**1.8;
-       const rimShape=.55+.45*opt.turn;
-       const rimW=5.5+14*Math.min(1,rimShape*(.35+.65*diagLit));
-       const reach=rimW*1.35+6;
-       const finish=power&&d<reach?transmit(rgb,opt,radius,d,ratio,power,x,y,u,v,rimW,view):0;
-       let cut=0,shine=0;
-       if(d<28){
-         const spec=Math.min(1,Math.abs(nx*view.lx+ny*view.ly+(v*nx-u*ny)*.28))**7;
-         const lipFade=1-ramp(14,28,d);
-         const lipBand=Math.exp(-d/Math.max(2.5,rimW*.48))*lipFade,lipSoft=Math.exp(-d/Math.max(4.5,rimW))*lipFade;
-         const contact=(d-1.25)/Math.max(.62/ratio,.92),line=(d-.58)/Math.max(.62/ratio,.68);
-         const beam=Math.min(1,.14+.22*Math.max(0,-ny)+.56*spec+finish);
-         const thick=(d-2.6)/(1.6+.12*rimW);
-         cut=(.065+.10*Math.max(0,ny))*Math.exp(-contact*contact)+.075*Math.exp(-thick*thick);
-         shine=Math.min(1,.92*Math.exp(-line*line)*beam+(.08+.28*diagLit)*lipBand+(.02+.08*diagLit)*lipSoft);
+       let cut=0,shine=0,pinAdd=0,tintMix=0;
+       halo[0]=halo[1]=halo[2]=0;
+       if(d<24){
+         probeRim(rimInfo,rgb,opt,field,d,ratio,power,veil,x,y,cx,cy,ox,oy,u,v,nx,ny,axDir,ayDir);
+         const {ldX,ldY,bgBright,sceneHot,focus,finish,pastelGuard}=rimInfo;
+         const along=v*nx-u*ny;
+         const specBroad=Math.min(1,Math.abs(nx*ldX+ny*ldY+along*.22))**5.5;
+         const specPin=Math.min(1,Math.abs(nx*ldX+ny*ldY+along*.18))**20;
+         const cushionW=2.2+3.4*clamp(.25+.45*opt.turn+.30*sceneHot,0,1);
+         const lipFade=1-ramp(7,16,d);
+         const innerGlow=Math.exp(-d/cushionW)*lipFade;
+         const line=Math.exp(-(((d-.60)/Math.max(.55/ratio,.58))**2));
+         const contact=Math.exp(-(((d-1.35)/Math.max(.62/ratio,.90))**2));
+         cut=(.035+.065*Math.max(0,ny))*(1-.55*sceneHot)*contact;
+         const hairline=line*clamp(.10+.14*Math.max(0,-ny)+.44*bgBright+.48*specBroad*(.32+.68*sceneHot)+.38*specPin*(.38+.62*bgBright)+finish,0,.97);
+         const cushion=innerGlow*pastelGuard*(.018+.13*sceneHot*(.42+.58*opt.turn)+.08*specBroad*(.28+.72*bgBright));
+         shine=clamp(hairline+cushion,0,.96);
+         pinAdd=specPin*line*(.26+.38*sceneHot)*(1-veil*.32);
+         tintMix=.66*power*focus;
        }
        const coverage=ramp(-.86,.86,edge);
        for(let c=0;c<3;c++){
-         const light=power&&d<reach?halo[c]:0;
          const coat=255*rgb[c]*(1-alpha)+milk[c]*alpha;
-         const channel=((shade?coat+(255*dst.tint[c]-coat)*shade:coat)+255*light)*(1-cut);
-         output[dest+c]+=coverage*(channel*(1-shine)+255*shine-output[dest+c]);
+         const channel=((shade?coat+(255*dst.tint[c]-coat)*shade:coat)+255*halo[c])*(1-cut);
+         const tinted=Math.min(1,rimTint[c]*1.18+.14);
+         const sc=255*(1+(tinted-1)*tintMix);
+         const lit=Math.min(255,channel*(1-shine)+sc*shine+sc*pinAdd);
+         output[dest+c]+=coverage*(lit-output[dest+c]);
        }
      }
    }
@@ -1154,6 +1250,40 @@ const RasterLens=(()=>{
  return {frame,tile,panel,restore,paint:(ctx,x=0,width=W,height=H)=>ctx.putImageData(out,-x,0,x,0,width,height)};
 })();
 
+function mergeClips(areas,w){
+  // 겹치는 범위를 가로 띠별로 합쳐 경계 화소가 두 번 반투명해지지 않게 한다.
+  const rows=[...new Set(areas.flatMap(a=>[a.y,a.y2]))].sort((a,b)=>a-b);
+  const clips=[];
+  areas.sort((a,b)=>a.x-b.x);
+  for(let i=1;i<rows.length;i++){
+    const y=rows[i-1],y2=rows[i];
+    let last;
+    for(const a of areas){
+      if(a.y>y||a.y2<y2)continue;
+      if(last&&a.x<=last.x2)last.x2=Math.max(last.x2,a.x2);
+      else clips.push(last={x:a.x,x2:a.x2,y,y2});
+    }
+  }
+  // 같은 폭으로 맞닿은 띠는 한 번에 그린다. 사이에 비어 있는 부분이나
+  // 겹치는 화소를 추가하지 않아 반투명한 모서리도 한 번씩만 칠해진다.
+  const merged=[],bottoms=new Map();
+  for(const part of clips){
+    const id=part.x*w+part.x2;
+    const above=bottoms.get(id);
+    if(above?.y2===part.y)above.y2=part.y2;
+    else {merged.push(part);bottoms.set(id,part)}
+  }
+  return merged;
+}
+function paneClips(list,w,h,sx,sy,spoiled=[]){
+  const areas=[...spoiled];
+  for(const {r} of list){
+    const x=Math.max(0,Math.floor(r.left*sx)-2),y=Math.max(0,Math.floor(r.top*sy)-2);
+    const x2=Math.min(w,Math.ceil(r.right*sx)+2),y2=Math.min(h,Math.ceil(r.bottom*sy)+2);
+    if(x2>x&&y2>y)areas.push({x,y,x2,y2});
+  }
+  return mergeClips(areas,w);
+}
 // 배경은 화면에 고정되어 있다. 이전과 현재 위치 모두 유리의 평평한
 // 중앙인 화소는 스크롤해도 같다. 양옆은 광선의 접선 방향이 달라져
 // 긴 카드 한가운데에서도 매 프레임 다시 계산한다.
@@ -1184,36 +1314,14 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
    add(left,t,l,b);add(q,t,right,b);
  }
  for(const {r} of old.values())whole(r);
- // 겹치는 범위를 가로 띠별로 합쳐 경계 화소가 두 번 반투명해지지 않게 한다.
- const rows=[...new Set(areas.flatMap(a=>[a.y,a.y2]))].sort((a,b)=>a-b);
- const clips=[];
- areas.sort((a,b)=>a.x-b.x);
- for(let i=1;i<rows.length;i++){
-   const y=rows[i-1],y2=rows[i];
-   let last;
-   for(const a of areas){
-     if(a.y>y||a.y2<y2)continue;
-     if(last&&a.x<=last.x2)last.x2=Math.max(last.x2,a.x2);
-     else clips.push(last={x:a.x,x2:a.x2,y,y2});
-   }
- }
- // 같은 폭으로 맞닿은 띠는 한 번에 그린다. 사이에 비어 있는 부분이나
- // 겹치는 화소를 추가하지 않아 반투명한 모서리도 한 번씩만 칠해진다.
- const merged=[],bottoms=new Map();
- for(const part of clips){
-   const id=part.x*w+part.x2;
-   const above=bottoms.get(id);
-   if(above?.y2===part.y)above.y2=part.y2;
-   else {merged.push(part);bottoms.set(id,part)}
- }
- return merged;
+ return mergeClips(areas,w);
 }
 
  let surface,soft,backdrop,radiance;
- let w=1,h=1,res=1,gl=null,base,loc,gen='',ctx2;
- let previous,texel=1;
+ let w=1,h=1,res=1,gl=null,base,loc,rippleProg,gen='',ctx2;
+ let previous,texel=1,warmTimer=0;
  const vert=`#version 300 es
- flat out vec2 view,lightDir;
+ flat out vec2 view,ambientDir;
  uniform vec4 rect;
  uniform vec2 size;
  uniform vec4 frame;
@@ -1229,10 +1337,15 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
    float pad=radius>0. && (!ring || i%2==0) ? -pixel : inset;
    vec2 px=rect.xy+unit*rect.zw+(1.-2.*unit)*pad;
    // 판 안에서 변하지 않는 값은 모서리에서만 계산한다.
-   view=(2.*rect.xy+rect.zw)/size-1.;
+   vec2 center=rect.xy+rect.zw*.5;
+   view=2.*center/size-1.;
    view*=inversesqrt(1.+dot(view,view));
    float angle=dot(view,vec2(.32,-.18));
-   lightDir=vec2(.56-.83*angle,.83+.56*angle)*inversesqrt(1.+angle*angle);
+   vec2 baseDir=vec2(.56-.83*angle,.83+.56*angle)*inversesqrt(1.+angle*angle);
+   // Smooth deterministic spatial light-angle field: gives organic per-pane variety without popping on scroll.
+   float drift=.42*sin(center.x*.0065+center.y*.0042)+.24*cos(center.x*.0031-center.y*.0079);
+   float cd=cos(drift),sd=sin(drift);
+   ambientDir=vec2(baseDir.x*cd-baseDir.y*sd,baseDir.x*sd+baseDir.y*cd);
    gl_Position=vec4((px-frame.xy)/frame.zw*vec2(2.,-2.)+vec2(-1.,1.),0.,1.);
  }`;
  // 평면은 광선 셰이더와 분리해 모바일 GPU에서도 큰 판 전체에
@@ -1250,14 +1363,14 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
    vec2 px=frame.xy+vec2(gl_FragCoord.x,grid.z-gl_FragCoord.y)*grid.xy;
    vec2 uv=px/size;
    if(radius<0.){outCol=texture(bg,uv);return;}
-   vec3 center=mix(textureLod(photo,uv,0.).rgb,textureLod(soft,uv,0.).rgb,smoothstep(0.,.62,veil));
+   vec3 center=mix(textureLod(photo,uv,0.).rgb,textureLod(soft,uv,0.).rgb,smoothstep(.22,1.,veil)*.56);
    outCol=vec4(mix(mix(center,vec3(251.,251.,254.)/255.,veil),tint.rgb,tint.a),1.);
  }`;
  const frag=`#version 300 es
  precision highp float;
  uniform vec4 frame;
  uniform vec3 grid;
- flat in vec2 view,lightDir;
+ flat in vec2 view,ambientDir;
  out vec4 outCol;
  uniform vec4 rect;
  uniform vec2 size;
@@ -1280,51 +1393,82 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
    float cap = max(.5, capRatio * bevel);
    return raw * cap * inversesqrt(raw * raw + cap * cap);
  }
- // GlassomUI Prism hybrid. Smooth 3-shape rim/slab transition with monotonic
- // soft-capped Snell meniscus (no S-twist, inverse-S or fold-over loop).
+ // Full-body 4-shape differentiated liquid-glass surfaces: Card, Squircle, Capsule, Circle.
  vec4 prismRay(vec2 a, vec2 h, vec2 n, float d, float r, vec2 eye) {
      float halfShort=min(h.x,h.y);
-     float ratio=r/halfShort;
-     float slab=1.-smoothstep(.39,.84,ratio);
+     float ratio=r/max(.5,halfShort);
+     float aspect=abs(h.x-h.y)/max(.5,halfShort);
+     float slab=1.-smoothstep(.36,.82,ratio);
+     float disk=smoothstep(.80,.99,ratio)*(1.-smoothstep(.02,.78,aspect));
+     float squircle=smoothstep(.30,.62,ratio)*(1.-smoothstep(.78,.96,ratio))*(1.-smoothstep(.08,.65,aspect));
      vec2 v=clamp(a/h,vec2(-1.),vec2(1.));
-     float x=v.x,y=v.y;
-     float dome=(1.-smoothstep(95.,125.,halfShort))*.04*max(0.,1.-dot(v,v));
      vec4 path=vec4(0.);
      if(slab<1.){
-         float disk=smoothstep(.81,1.,ratio)*(1.-smoothstep(.02,.84,abs(h.x-h.y)/halfShort));
-         float bevel=max(.5,min(.98*r,48.));
+         bool horiz=h.x>=h.y;
+         vec2 longAxis=horiz?vec2(1.,0.):vec2(0.,1.);
+         vec2 shortAxis=horiz?vec2(0.,1.):vec2(1.,0.);
+         float endCap=pow(abs(dot(n,longAxis)),1.5);
+         float bFlank=max(.5,min(.95*r,50.));
+         float bEnd=max(.5,min(r,54.));
+         float bevel=mix(bFlank,bEnd,endCap);
          float f=clamp(1.-d/bevel,0.,1.);
-         float off=meniscusOffset(f,bevel,1.75,1.70,.72);
+         float off=meniscusOffset(f,bevel,mix(1.38,1.28,endCap),mix(1.38,1.34,endCap),mix(.54,.48,endCap));
+         float sCoord=dot(a,shortAxis),sNorm=abs(dot(v,shortAxis));
+         vec2 barrel=shortAxis*(sCoord*.115*(1.-.34*sNorm)*(1.-.55*endCap));
          vec2 tangent=vec2(-n.y,n.x);
-         float z=dot(v,tangent),diagonal=2.*n.x*n.y;
-         float turn=smoothstep(0.,1.,1.38*z*z+diagonal*diagonal);
-         path=vec4(n*off+a*dome,f,turn);
+         float z=dot(v,tangent);
+         float endCore=smoothstep(.05,.95,endCap);
+         vec2 capPull=a*(.065*endCore*f*(1.-.45*f));
+         float turn=smoothstep(0.,1.,.88*endCap+.52*z*z);
+         path=vec4(n*off+barrel+capPull,max(f,.28*sNorm*(1.-endCap)),turn);
          if(disk>0.){
-             float qb=max(.5,min(.96*r,48.));
+             float radNorm=clamp(length(a)/max(1.,r),0.,1.);
+             float qb=max(.5,min(r,56.));
              float q=clamp(1.-d/qb,0.,1.);
-             float size=-meniscusOffset(q,qb,1.65,1.45,.74);
-             float sweep=.05*dot(tangent,eye)*q;
+             float domePull=.24*min(r,72.)*radNorm*(1.-.28*radNorm*radNorm);
+             float size=-(domePull+meniscusOffset(q,qb,1.68,1.32,.72));
+             float sweep=.04*dot(tangent,eye)*q;
              vec2 sphere=(n+tangent*sweep)*(size*inversesqrt(1.+sweep*sweep));
-             path=mix(path,vec4(sphere,q,1.),disk);
+             path=mix(path,vec4(sphere,max(q,.44*radNorm),1.),disk);
          }
      }
      if(slab>0.){
          vec2 e=max(vec2(0.),h-abs(a));
-         float R=min(72.,.67*halfShort+.21*r);
-         vec2 axis=max(vec2(.5),min(h*.945,vec2(R)));
+         float R=mix(clamp(.62*r+22.,26.,48.),min(56.,.88*r+12.),squircle);
+         vec2 axis=max(vec2(.5),min(h*.94,vec2(R)));
          vec2 u=1.-e/axis;
-         vec2 rim=.5*(u+sqrt(u*u+.034));
+         vec2 rim=.5*(u+sqrt(u*u+.028));
          float len=length(rim);
-         vec2 m=sign(a)*smoothstep(vec2(0.),vec2(.175),abs(v))*rim/max(.0001,len);
-         float turn=2.*abs(m.x*m.y);
-         float face=mix(min(e.x,e.y),d,smoothstep(0.,1.,turn));
-         float dist=mix(face,max(0.,(1.-len)*R),.48*(1.-smoothstep(.55,1.06,len)));
-         float bevel=max(.5,min(62.,R*.884));
+         vec2 m=sign(a)*smoothstep(vec2(0.),vec2(.15),abs(v))*rim/max(.0001,len);
+         float corner=2.*abs(m.x*m.y);
+         float face=mix(min(e.x,e.y),d,smoothstep(0.,1.,corner));
+         float dist=mix(face,max(0.,(1.-len)*R),.46*(1.-smoothstep(.55,1.05,len)));
+         float bEdge=clamp(.72*r+22.,28.,46.);
+         float bCorner=clamp(.96*r+26.,38.,56.);
+         float bevel=max(.5,mix(mix(bEdge,bCorner,smoothstep(0.,.85,corner)),min(.90*r,50.),squircle));
          float f=clamp(1.-dist/bevel,0.,1.);
-         float off=meniscusOffset(f,bevel,1.75,1.75,.72);
-         path=mix(path,vec4(m*off+a*dome,f,min(1.,turn+.58*m.x*m.x+.166*abs(x))),slab);
+         float lip=mix(mix(.95,1.30,corner),1.34,squircle);
+         float pExp=mix(mix(1.44,1.34,corner),1.32,squircle);
+         float capR=mix(mix(.38,.48,corner),.54,squircle);
+         float off=meniscusOffset(f,bevel,lip,pExp,capR);
+         float cDome=max(0.,1.-dot(v,v));
+         vec2 cushion=-a*(.085*squircle*cDome);
+         float slabTurn=clamp(corner*.92+.32*squircle+.14*abs(v.x)*(1.-abs(v.y)),0.,1.);
+         path=mix(path,vec4(m*off+cushion,max(f,.32*squircle*cDome),slabTurn),slab);
      }
      return path;
+ }
+ vec2 contourAt(vec2 a, vec2 core, float r, vec2 stepVec) {
+     vec2 q=a+stepVec;
+     vec2 c=clamp(q,-core,core);
+     vec2 v=q-c;
+     float l=length(v);
+     return l>.001?c+v*(r/l):q;
+ }
+ float rimEnergy(vec3 c, vec3 ref) {
+     float sat=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b));
+     vec3 df=abs(c-ref);
+     return sat*.85+dot(c,LUMA)*.72+max(df.r,max(df.g,df.b))*1.65;
  }
  // 확대되는 곡면에서 두 화소 사이가 뭉개지지 않게 이웃 네 줄을 다섯 번의 읽기로 잇는다.
  vec3 fine(vec2 uv){
@@ -1344,8 +1488,6 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
    vec3 dr=red-center,db=blue-center;
    vec2 d=vec2(dot(dr,LUMA),dot(db,LUMA));
    vec3 diff=clamp(vec3(dr.r,0.,db.b)*.74+vec3(d.x,0.,d.y)*.53,vec3(-.48),vec3(.48));
-   // A neutral line can cross a tinted sheet. Limit only the extra
-   // red/blue separation where the two colour changes are nearly gray.
    vec3 chroma=max(abs(dr-d.x),abs(db-d.y));
    float bound=mix(.205,.96,smoothstep(.024,.069,max(chroma.x,max(chroma.y,chroma.z))));
    float span=abs(diff.r-diff.b);
@@ -1355,8 +1497,6 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
    vec2 px=frame.xy+vec2(gl_FragCoord.x,grid.z-gl_FragCoord.y)*grid.xy;
    vec2 halfSize=rect.zw*.5;
    vec2 a=px-rect.xy-halfSize;
-   // Continue a bottom sheet past its open edge. Neither the underlying
-   // plate nor its polish may introduce a seam at that edge.
    vec2 ext=vec2(0.,(.5*(open.x+open.y))*(radius+110.));
    a.y+=(open.x-open.y)*ext.y;
    halfSize+=ext;
@@ -1370,8 +1510,6 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
    vec2 ray=optic.xy;
    float slope=optic.z,turn=optic.w;
    vec2 uv=(px-ray)/size;
-   // Keep the full resolution of the photo. Take two extra samples only
-   // when the footprint is long enough to cover multiple window frames.
    vec2 dx=dFdx(uv),dy=dFdy(uv);
    if(sd>=.86*pixel)discard;
    float coverage=1.-smoothstep(-.86*pixel,.86*pixel,sd);
@@ -1383,98 +1521,124 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
    vec3 sharp=textureLod(photo,uv,lod).rgb;
    if(reach>2.65){
      sharp=.42*sharp+.29*(textureLod(photo,uv+major*.328,lod).rgb+textureLod(photo,uv-major*.328,lod).rgb);
-   }else if(reach<1.8 && slope>.001){
-     sharp=mix(fine(uv),sharp,smoothstep(1.2,1.8,reach));
+   }else if(reach<.72 && slope>.05){
+     // Only run 5-tap Catmull-Rom under genuine lens magnification to keep 120fps bandwidth lean.
+     sharp=mix(fine(uv),sharp,smoothstep(.45,.72,reach));
    }
    float halfShort=min(halfSize.x,halfSize.y);
-   float slab=1.-smoothstep(.39,.84,radius/halfShort);
-   float depth=mix(min(34.,.94*radius),min(72.,.67*halfShort+.21*radius)*.706,slab);
-   float frost=smoothstep(0.,.62,veil)*smoothstep(.16,max(.5,depth),d);
-   vec3 scene=mix(sharp,textureLod(soft,uv,0.).rgb,frost);
+   float slab=1.-smoothstep(.36,.82,radius/max(.5,halfShort));
+   float depth=mix(min(34.,.92*radius),clamp(.65*radius+14.,18.,36.),slab);
+   float frost=smoothstep(.22,1.,veil)*.56*smoothstep(.16,max(.5,depth),d);
+   vec3 scene=frost>.001?mix(sharp,textureLod(soft,uv,0.).rgb,frost):sharp;
    if(restoreLight>0. && slope>.16)
      scene=mix(scene,textureLod(environment,uv,0.).rgb,.65*smoothstep(.16,.88,slope));
-   float finish=0.;
-   vec3 light=vec3(0.);
-   float rLen=length(ray);
-   vec2 rn=rLen>.001?ray/rLen:n;
-   float diagLit=pow(min(1.,abs(dot(rn,lightDir))),1.8);
-   float rimShape=.55+.45*turn;
-   float rimW=mix(5.5,19.5,clamp(rimShape*(.35+.65*diagLit),0.,1.));
-   float baseReach=rimW*1.35+6.;
-   if(power>0. && d<baseReach){
-     vec2 axis=rn;
-     vec2 tangent=vec2(-axis.y,axis.x);
-     float along=dot(a/halfSize,tangent);
-     float path=min(radius*.92,40.)*(.30+slope*slope*(.52+.38*turn));
-     vec2 outside=(px+(axis+tangent*along*.18)*path)/size;
-     float level=max(lod,log2(max(1.,texels.x/size.x*(.79+.49*slope))));
-     vec3 mid=textureLod(photo,uv,level).rgb;
-     vec3 env=textureLod(environment,outside,0.).rgb;
-     float delta=abs(dot(env-mid,LUMA));
-     float focus=smoothstep(.016,.32,delta);
-     float reach=rimW*1.35+6.*focus;
-     float span=min(5.2,rLen*(.14+.004*rimW)+.38*slope);
-     vec2 offset=(axis+.36*along*tangent)*span/size;
-     vec3 disp=spectrum(mid,textureLod(photo,uv+offset*.91,level).rgb,textureLod(photo,uv-offset*1.073,level).rgb);
-     float shoulder=1.-smoothstep(.35,reach,d);
-     scene+=disp*power*.5*shoulder*(.88+.22*turn)*(1.+.15*(rimW/18.));
-     if(d<reach){
-       vec2 second=offset*(.62+.72*slope)+tangent*(1.85*slope)/size;
-       vec3 mirror=env+power*.48*spectrum(env,textureLod(environment,outside-second,0.).rgb,
-         textureLod(environment,outside+second,0.).rgb);
-       float coat=peak((d-2.2)/max(6.,reach*.82))*(.20+.34*turn)*focus;
-       scene=mix(scene,mirror,coat*power);
-       // Polar-arc fiber-optic rim-wrap: ensure inward normal hugs circle, pill ends and rect corners.
-       float wrapCurve=smoothstep(.04,.85,turn);
-       float lipFadeW=1.-smoothstep(14.,28.,d);
-       float wrapEnv=exp(-d/max(4.6,rimW*.84))*lipFadeW;
-       vec2 outN=dot(axis,a)<0.?-axis:axis;
-       vec2 wTang=vec2(-outN.y,outN.x);
-       float rC=max(18.,radius);
-       float maxArc=min(84.,(.40+.82*wrapCurve)*rC);
-       float th1=maxArc*.34/rC,th2=maxArc*.68/rC,th3=maxArc/rC;
-       vec2 p1=clamp((px+rC*(sin(th1)*wTang-(1.-cos(th1))*wrapCurve*outN))/size,vec2(0.),vec2(1.));
-       vec2 p2=clamp((px-rC*(sin(th1)*wTang+(1.-cos(th1))*wrapCurve*outN))/size,vec2(0.),vec2(1.));
-       vec2 p3=clamp((px+rC*(sin(th2)*wTang-(1.-cos(th2))*wrapCurve*outN))/size,vec2(0.),vec2(1.));
-       vec2 p4=clamp((px-rC*(sin(th2)*wTang+(1.-cos(th2))*wrapCurve*outN))/size,vec2(0.),vec2(1.));
-       vec2 p5=clamp((px+rC*(sin(th3)*wTang-(1.-cos(th3))*wrapCurve*outN))/size,vec2(0.),vec2(1.));
-       vec2 p6=clamp((px-rC*(sin(th3)*wTang+(1.-cos(th3))*wrapCurve*outN))/size,vec2(0.),vec2(1.));
-       vec3 wL=.45*textureLod(environment,p1,0.).rgb+.35*textureLod(environment,p3,0.).rgb+.20*textureLod(environment,p5,0.).rgb;
-       vec3 wR=.45*textureLod(environment,p2,0.).rgb+.35*textureLod(environment,p4,0.).rgb+.20*textureLod(environment,p6,0.).rgb;
-       float cL=max(wL.r,max(wL.g,wL.b))-min(wL.r,min(wL.g,wL.b))+dot(wL,LUMA)*.35;
-       float cR=max(wR.r,max(wR.g,wR.b))-min(wR.r,min(wR.g,wR.b))+dot(wR,LUMA)*.35;
-       vec3 wrapCol=mix(wR,wL,(cL+.08)/(cL+cR+.16));
-       float wLum=dot(wrapCol,LUMA);
-       vec3 wrapSat=clamp(mix(vec3(wLum),wrapCol,1.38),0.,1.);
-       vec3 wrapDiff=abs(wrapSat-mid);
-       float wrapFocus=smoothstep(.015,.22,max(wrapDiff.r,max(wrapDiff.g,wrapDiff.b)));
-       vec3 wrapPrism=spectrum(wrapSat,wL,wR)*(.46*wrapFocus);
-       float rimLift=(1.-veil*.55)*(.18+.26*diagLit)*wrapEnv*wrapFocus;
-       vec3 wrapped=clamp(wrapSat+power*wrapPrism+rimLift*mix(vec3(1.),wrapSat,.55),0.,1.);
-       float wrapAmt=power*wrapEnv*(.46+.40*wrapCurve)*wrapFocus*(1.-veil*.55);
-       scene=mix(scene,wrapped,wrapAmt);
-       light=power*max(vec3(0.),.54*mirror+.74*(mid+disp)-.38*textureLod(photo,px/size,0.).rgb)
-         *peak((d-2.8)/max(5.5,reach*.72))*(.32*focus)*(.78+.42*turn);
-       finish=power*focus*(.26+.30*turn);
+   float finish=0.,bgBright=0.,sceneHot=0.,focus=0.,pastelGuard=1.;
+   vec2 localLightDir=ambientDir;
+   vec3 rimTint=vec3(1.),light=vec3(0.);
+   if(d<24.){
+     float rLen=length(ray);
+     vec2 rn=rLen>.001?ray/rLen:n;
+     vec2 outN=dot(rn,n)<0.?-rn:rn;
+     vec2 tang=vec2(-outN.y,outN.x);
+     float wrapCurve=smoothstep(.06,.85,turn);
+     // Contour-sliding 2-stage TIR rim waveguide (0 trig calls): guides bright & vivid color around the rim.
+     float rC=max(18.,radius);
+     float probeR=clamp(.42*radius+8.,10.,34.);
+     float arc1=clamp((.38+.42*wrapCurve)*rC,18.,44.);
+     float arc2=clamp((.85+.85*wrapCurve)*rC,42.,158.);
+     float drop1=min(rC*.30,wrapCurve*arc1*.22);
+     float drop2=min(rC*.46,wrapCurve*arc2*.30);
+     vec2 ctr=px-a;
+     vec3 envOut=textureLod(environment,clamp((px+outN*probeR)/size,vec2(0.),vec2(1.)),1.8).rgb;
+     vec3 envL1=textureLod(environment,clamp((ctr+contourAt(a,core,radius,tang*arc1+outN*(3.-drop1)))/size,vec2(0.),vec2(1.)),2.0).rgb;
+     vec3 envR1=textureLod(environment,clamp((ctr+contourAt(a,core,radius,-tang*arc1+outN*(3.-drop1)))/size,vec2(0.),vec2(1.)),2.0).rgb;
+     vec3 envL2=textureLod(environment,clamp((ctr+contourAt(a,core,radius,tang*arc2+outN*(3.-drop2)))/size,vec2(0.),vec2(1.)),2.5).rgb;
+     vec3 envR2=textureLod(environment,clamp((ctr+contourAt(a,core,radius,-tang*arc2+outN*(3.-drop2)))/size,vec2(0.),vec2(1.)),2.5).rgb;
+     float eL1=rimEnergy(envL1,sharp),eL2=rimEnergy(envL2,sharp);
+     float eR1=rimEnergy(envR1,sharp),eR2=rimEnergy(envR2,sharp);
+     float wL1=eL1*eL1*eL1,wL2=eL2*eL2*eL2,wR1=eR1*eR1*eR1,wR2=eR2*eR2*eR2;
+     vec3 envL=mix(envL1,envL2,(wL2+.001)/(wL1+wL2+.002));
+     vec3 envR=mix(envR1,envR2,(wR2+.001)/(wR1+wR2+.002));
+     float lMid=dot(sharp,LUMA),lOut=dot(envOut,LUMA),lL=dot(envL,LUMA),lR=dot(envR,LUMA);
+     float peakLum=max(lOut,max(lL,lR));
+     float lumRange=max(abs(lOut-lMid),abs(lL-lR)*.92);
+     bgBright=smoothstep(.20,.86,peakLum);
+     vec2 gradLight=outN*(lOut-lMid)*1.6+tang*(lL-lR)*1.5;
+     float gradMag=length(gradLight);
+     localLightDir=normalize(ambientDir*.36+gradLight*2.3);
+     float lightAlign=pow(clamp(abs(dot(outN,localLightDir)),0.,1.),2.0);
+     sceneHot=clamp(bgBright*(.46+.54*lightAlign)+smoothstep(.03,.30,gradMag)*.48,0.,1.);
+     float sOut=rimEnergy(envOut,sharp),sL=rimEnergy(envL,sharp),sR=rimEnergy(envR,sharp);
+     float pL=sL*sL*sL,pR=sR*sR*sR;
+     vec3 sideCol=mix(envR,envL,(pL+.001)/(pL+pR+.002));
+     float waveW=clamp(.52+.40*wrapCurve+.34*(max(sL,sR)-sOut),.38,.96);
+     vec3 rimCol=mix(envOut,sideCol,waveW);
+     float rimLum=dot(rimCol,LUMA);
+     rimTint=clamp(mix(vec3(rimLum),rimCol,1.62),0.,1.);
+     vec3 rimDelta=abs(rimTint-sharp);
+     float chromaContrast=max(rimDelta.r,max(rimDelta.g,rimDelta.b));
+     focus=smoothstep(.014,.22,max(lumRange,chromaContrast*.98));
+     pastelGuard=1.-smoothstep(.76,.96,lMid)*.58;
+     if(power>0.){
+       // Delicate 1-pass crystalline chromatic dispersion modulated by shape curvature & bright edges.
+       float shapeDisp=mix(.46+.52*turn,.98,1.-slab);
+       float dispReach=mix(11.,22.,clamp(.35+.45*turn+.25*sceneHot,0.,1.));
+       if(d<dispReach){
+         float span=min(3.2,rLen*.10+.26*slope)*(.78+.38*sceneHot);
+         float along=dot(a/halfSize,tang);
+         vec2 dispOff=(rn+.28*along*tang)*span/size;
+         float dLod=max(lod,log2(max(1.,texels.x/size.x*(.82+.35*slope))));
+         vec3 disp=spectrum(sharp,textureLod(photo,uv+dispOff*.88,dLod).rgb,textureLod(photo,uv-dispOff*1.08,dLod).rgb);
+         float shoulder=(1.-smoothstep(.35,dispReach,d))*smoothstep(.02,.24,slope);
+         scene+=disp*power*.52*shoulder*shapeDisp*(.74+.50*focus);
+       }
+       // Translucent chromatic TIR waveguide ribbon hugging outer bezel (vivid color, never chalky white).
+       float lipFadeW=1.-smoothstep(10.,22.,d);
+       float tubeW=3.8+3.8*wrapCurve+2.0*sceneHot;
+       float rimBand=exp(-d/tubeW)*lipFadeW;
+       float wrapAmt=power*rimBand*focus*pastelGuard*(.38+.44*wrapCurve)*(.58+.42*sceneHot)*(1.-veil*.45);
+       scene=mix(scene,rimTint,wrapAmt);
+       light=power*rimTint*peak((d-1.4)/max(3.8,tubeW))*(.15+.32*sceneHot)*(.42+.58*focus)*(.68+.42*turn)*pastelGuard;
+       finish=power*focus*(.20+.32*sceneHot+.20*turn);
      }
    }
    vec3 rgb=mix(scene,vec3(251.,251.,254.)/255.,dock>1.5?0.:veil);
    rgb=mix(rgb,tint.rgb,tint.a)+light;
-   if(d<28.){
+   if(d<22.){
      float along=dot(a/halfSize,vec2(-n.y,n.x));
-     float spec=pow(min(1.,abs(dot(n,lightDir)+along*.28)),7.);
-     float lipFade=1.-smoothstep(14.,28.,d);
-     float lipBand=exp(-d/max(2.5,rimW*.48))*lipFade;
-     float lipSoft=exp(-d/max(4.5,rimW))*lipFade;
-     float contact=(d-1.25)/max(.62*pixel,.92);
-     float line=(d-.58)/max(.62*pixel,.68);
-     float beam=min(1.,.14+.22*max(0.,-n.y)+.56*spec+finish);
-     float thick=(d-2.6)/(1.6+.12*rimW);
-     rgb*=1.-(.065+.10*max(0.,n.y))*exp(-contact*contact)-.075*exp(-thick*thick);
-     float shine=min(1.,.92*exp(-line*line)*beam+(.08+.28*diagLit)*lipBand+(.02+.08*diagLit)*lipSoft);
-     rgb=mix(rgb,vec3(1.),shine);
+     float specBroad=pow(clamp(abs(dot(n,localLightDir)+along*.22),0.,1.),5.5);
+     float specPin=pow(clamp(abs(dot(n,localLightDir)+along*.18),0.,1.),20.);
+     float cushionW=mix(2.2,5.6,clamp(.25+.45*turn+.30*sceneHot,0.,1.));
+     float lipFade=1.-smoothstep(7.,16.,d);
+     float innerGlow=exp(-d/cushionW)*lipFade;
+     float contact=(d-1.35)/max(.62*pixel,.90);
+     float line=(d-.60)/max(.55*pixel,.58);
+     float linePeak=exp(-line*line);
+     float shadeCut=(.035+.065*max(0.,n.y))*(1.-.55*sceneHot)*exp(-contact*contact);
+     rgb*=1.-shadeCut;
+     float hairline=linePeak*clamp(.10+.14*max(0.,-n.y)+.44*bgBright+.48*specBroad*(.32+.68*sceneHot)+.38*specPin*(.38+.62*bgBright)+finish,0.,.97);
+     float cushion=innerGlow*pastelGuard*(.018+.13*sceneHot*(.42+.58*turn)+.08*specBroad*(.28+.72*bgBright));
+     vec3 specColor=mix(vec3(1.),clamp(rimTint*1.18+.14,0.,1.),.66*power*focus);
+     rgb=mix(rgb,specColor,clamp(hairline+cushion,0.,.96));
+     rgb+=specColor*(specPin*linePeak*(.26+.38*sceneHot)*(1.-veil*.32));
    }
    outCol=vec4(rgb,coverage);
+ }`;
+ const rippleFrag=`#version 300 es
+ precision highp float;
+ in vec2 uv;
+ out vec4 outCol;
+ uniform sampler2D prevTex,currTex;
+ uniform vec2 size,origin;
+ uniform float radiusPx,preBlend;
+ void main(){
+   vec2 p=vec2(uv.x*size.x,(1.-uv.y)*size.y);
+   float dist=length(p-origin);
+   float mask=1.-smoothstep(radiusPx-1.25,radiusPx+1.25,dist);
+   vec3 a=textureLod(prevTex,uv,0.).rgb;
+   vec3 b=textureLod(currTex,uv,0.).rgb;
+   vec3 oldCol=mix(a,b,preBlend);
+   outCol=vec4(mix(oldCol,b,mask),1.);
  }`;
  // 배경 준비용 셰이더. 원본 한 장에서 명암 보정과 두 흐림을 10비트로 만든다.
  // 테마만 바뀌면 원본을 다시 읽지 않고 이 단계만 되풀이한다.
@@ -1574,20 +1738,34 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
    outCol=vec4(sum,1.);
  }`;
  const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255);
- const PHOTO=0,SOFT=1,LIGHT=2,RAW=3,MASK=4,SCRATCH=5,INPUT=6;
- let steps,textures,target,rawKey,paper,limits,epoch=0;
- function allocate(unit,width,height,format=gl.RGB10_A2,levels=1){
-   const old=textures[unit];
-   gl.activeTexture(gl.TEXTURE0+unit);
-   if(old?.width===width&&old.height===height){gl.bindTexture(gl.TEXTURE_2D,old.id);return old}
-   if(old)gl.deleteTexture(old.id);
+ const PHOTO=0,SOFT=1,LIGHT=2,RAW=3,MASK=4,SCRATCH=5,INPUT=6,PREV=7,CURR=8;
+ let steps,textures,target,rawKey,lightKey,themeSlots,paper,limits,epoch=0;
+ function makeTex(width,height,format=gl.RGB10_A2,levels=1){
    const id=gl.createTexture();
    gl.bindTexture(gl.TEXTURE_2D,id);
    gl.texStorage2D(gl.TEXTURE_2D,levels,format,width,height);
    for(const c of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,c,gl.CLAMP_TO_EDGE);
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,levels>1?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR);
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-   return textures[unit]={id,width,height};
+   return {id,width,height,format,levels};
+ }
+ function allocate(unit,width,height,format=gl.RGB10_A2,levels=1){
+   const old=textures[unit];
+   gl.activeTexture(gl.TEXTURE0+unit);
+   if(old?.width===width&&old.height===height&&old.format===format&&old.levels===levels){
+     gl.bindTexture(gl.TEXTURE_2D,old.id);return old;
+   }
+   if(old)gl.deleteTexture(old.id);
+   return textures[unit]=makeTex(width,height,format,levels);
+ }
+ function dropThemes(){
+   if(!themeSlots)return;
+   for(const s of themeSlots){
+     if(!s)continue;
+     if(s.photo&&s.photo!==textures[PHOTO])gl.deleteTexture(s.photo.id);
+     if(s.soft&&s.soft!==textures[SOFT])gl.deleteTexture(s.soft.id);
+   }
+   themeSlots=[null,null];
  }
  // 화면을 채우는 부분만 원본 화소 그대로 올린다. 크게 줄일 사진은 밉맵에서 정확히 절반씩 줄이고
  // 남은 배율은 셰이더가 맡는다. 벡터이거나 배율이 보정된 그림을 키울 때는 출력 크기로 바로 그린다.
@@ -1629,11 +1807,15 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
    gl.deleteTexture(textures[INPUT].id);textures[INPUT]=null;
    gl.activeTexture(gl.TEXTURE0+RAW);
  }
- function prepareScene(width,height,light,limit){
+ function prepareScene(width,height,light,limit,prewarm=false){
    const photo=Wallpaper.hasImage,levels=1+Math.floor(Math.log2(Math.max(width,height)));
    // 사진의 원본은 두 테마가 함께 쓴다. 그 밖의 배경은 밝기에 따라 그림 자체가 다르다.
    const key=[width,height,w,h,revision,photo||light].join('/');
+   const slotKey=[width,height,w,h,revision,limit].join('/');
+   const slotIdx=light?1:0;
    if(rawKey!==key){
+     clearTimeout(warmTimer);warmTimer=0;
+     if(photo)dropThemes();
      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
      if(photo)importPhoto(width,height,levels);
      else{
@@ -1651,6 +1833,15 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
      if(paper&&typeof state.background!=='function')paper.width=paper.height=1;
      rawKey=key;
    }
+   // Instant dual-theme GPU cache hit for photo scenes: 0 passes on dark/light toggle.
+   const cached=photo&&themeSlots[slotIdx];
+   if(cached&&cached.key===slotKey&&(!dispersion||lightKey===rawKey)){
+     textures[PHOTO]=cached.photo;
+     gl.activeTexture(gl.TEXTURE0+PHOTO);gl.bindTexture(gl.TEXTURE_2D,cached.photo.id);
+     textures[SOFT]=cached.soft;
+     gl.activeTexture(gl.TEXTURE0+SOFT);gl.bindTexture(gl.TEXTURE_2D,cached.soft.id);
+     return limit?RAW:photo&&dispersion?LIGHT:SOFT;
+   }
    gl.bindFramebuffer(gl.FRAMEBUFFER,target);
    function pass(step,from,to,lod,extra){
      gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,to.id,0);
@@ -1664,28 +1855,34 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
      gl.uniform1f(step.photo,photo?1:0);
      gl.uniform3f(step.near,...rgb(light?'#f1f7ff':'#162538'));
      gl.uniform3f(step.far,...rgb(light?'#bacde4':'#303951'));
-     gl.uniform4f(step.top,...rgb(light?'#f2f6ff':'#051327'),(light?132:113)/255);
-     gl.uniform4f(step.bottom,...rgb(light?'#f2f6ff':'#061124'),(light?82:61)/255);
+     gl.uniform4f(step.top,...rgb(light?'#f2f6ff':'#051327'),(light?76:113)/255);
+     gl.uniform4f(step.bottom,...rgb(light?'#f2f6ff':'#061124'),(light?32:61)/255);
      extra?.(step);
      gl.drawArrays(gl.TRIANGLES,0,3);
    }
-   // 흐림은 물리 화소의 절반 간격으로 계산한다. 고해상도 화면에서도 격자가 보이지 않는다.
+   // SOFT uses crisp liquid-glass softening (2.35px); LIGHT uses wide 5.2px + 4 mip levels for smooth rim light wrap.
    const half=res>1?1:0,sw=Math.ceil(width/(1+half)),sh=Math.ceil(height/(1+half));
-   const sigma=4.65*sw/w,taps=new Float32Array(24);
-   const weight=i=>Math.exp(-i*i/(2*sigma*sigma));
-   let total=1;
-   for(let i=1,n=0;i<=3*sigma&&n<12;i+=2,n++){
-     const pair=weight(i)+weight(i+1);
-     taps[2*n]=i+weight(i+1)/pair;taps[2*n+1]=pair;total+=2*pair;
-   }
-   for(let i=1;i<24;i+=2)taps[i]/=total;
-   function blur(from,unit){
-     const line=allocate(SCRATCH,sw,sh),out=allocate(unit,sw,sh);
+   const mipLevels=Math.min(4,1+Math.floor(Math.log2(Math.max(1,Math.min(sw,sh)))));
+   function blur(from,unit,outTex,radiusPx=2.35){
+     const sigma=radiusPx*sw/w,taps=new Float32Array(24);
+     const weight=i=>Math.exp(-i*i/(2*sigma*sigma));
+     let total=1;
+     for(let i=1,n=0;i<=3*sigma&&n<12;i+=2,n++){
+       const pair=weight(i)+weight(i+1);
+       taps[2*n]=i+weight(i+1)/pair;taps[2*n+1]=pair;total+=2*pair;
+     }
+     for(let i=1;i<24;i+=2)taps[i]/=total;
+     const line=allocate(SCRATCH,sw,sh,gl.RGB10_A2,1);
+     const out=outTex||allocate(unit,sw,sh,gl.RGB10_A2,mipLevels);
      const along=(x,y)=>step=>{
        gl.uniform2fv(step.taps,taps);gl.uniform1f(step.center,1/total);gl.uniform2f(step.axis,x,y);
      };
      pass(steps.diffusion,from,line,half,along(1/sw,0));
      pass(steps.diffusion,SCRATCH,out,0,along(0,1/sh));
+     gl.activeTexture(gl.TEXTURE0+unit);
+     gl.bindTexture(gl.TEXTURE_2D,out.id);
+     if(mipLevels>1)gl.generateMipmap(gl.TEXTURE_2D);
+     return out;
    }
    const graded=photo||limit;
    if(graded){
@@ -1696,22 +1893,58 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
      gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,mask.id,0);
      gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);
    }
-   const sharp=allocate(PHOTO,width,height,gl.RGB10_A2,levels);
+   let sharp,softOut;
+   if(photo){
+     const prevSlot=themeSlots[slotIdx];
+     if(prevSlot?.photo)gl.deleteTexture(prevSlot.photo.id);
+     if(prevSlot?.soft)gl.deleteTexture(prevSlot.soft.id);
+     gl.activeTexture(gl.TEXTURE0+PHOTO);
+     sharp=makeTex(width,height,gl.RGB10_A2,levels);
+     gl.activeTexture(gl.TEXTURE0+SOFT);
+     softOut=makeTex(sw,sh,gl.RGB10_A2,mipLevels);
+     if(!prewarm){textures[PHOTO]=sharp;textures[SOFT]=softOut;}
+     themeSlots[slotIdx]={key:slotKey,photo:sharp,soft:softOut};
+   }else{
+     sharp=allocate(PHOTO,width,height,gl.RGB10_A2,levels);
+   }
    pass(steps.grade,RAW,sharp,0);
    gl.activeTexture(gl.TEXTURE0+PHOTO);
+   gl.bindTexture(gl.TEXTURE_2D,sharp.id);
    gl.generateMipmap(gl.TEXTURE_2D);
    // 곡면은 한 방향으로만 압축된다. 압축되지 않은 방향까지 흐려지지 않게 한다.
    if(limits.wide)gl.texParameterf(gl.TEXTURE_2D,limits.wide.TEXTURE_MAX_ANISOTROPY_EXT,limits.taps);
-   blur(PHOTO,SOFT);
-   if(photo&&dispersion)blur(RAW,LIGHT);
+   blur(PHOTO,SOFT,softOut,2.35);
+   // Skip re-blurring RAW -> LIGHT on theme toggles when RAW is unchanged.
+   if(photo&&dispersion&&lightKey!==rawKey){
+     blur(RAW,LIGHT,null,5.2);
+     lightKey=rawKey;
+   }
+   if(prewarm&&textures[PHOTO]&&textures[SOFT]){
+     gl.activeTexture(gl.TEXTURE0+PHOTO);gl.bindTexture(gl.TEXTURE_2D,textures[PHOTO].id);
+     gl.activeTexture(gl.TEXTURE0+SOFT);gl.bindTexture(gl.TEXTURE_2D,textures[SOFT].id);
+   }
    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
    gl.viewport(0,0,width,height);
+   // Pre-warm opposite theme off-path once (no rAF, bounded VRAM <= 4.5MP) so even the 1st click is <10ms.
+   if(!prewarm&&photo&&width*height<=4500000){
+     const otherIdx=1-slotIdx;
+     if(!themeSlots[otherIdx]||themeSlots[otherIdx].key!==slotKey){
+       const expectedKey=rawKey;
+       clearTimeout(warmTimer);
+       warmTimer=setTimeout(()=>{
+         warmTimer=0;
+         if(dead||!gl||gl.isContextLost()||rawKey!==expectedKey)return;
+         if(themeSlots[otherIdx]?.key===slotKey)return;
+         prepareScene(width,height,!light,false,true);
+       },45);
+     }
+   }
    // 보정 전의 광원. 어두운 그림은 원본, 사진은 보정 전의 흐림, 나머지는 흐린 장면이다.
    return limit?RAW:photo&&dispersion?LIGHT:SOFT;
  }
  function init(){
    const canvas=surfaceCanvas;
-   gl=canvas.getContext('webgl2',{antialias:false,depth:false,stencil:false,alpha:false,preserveDrawingBuffer:true,powerPreference:'low-power'});
+   gl=canvas.getContext('webgl2',{antialias:false,depth:false,stencil:false,alpha:false,preserveDrawingBuffer:true,powerPreference:'default'});
    if(!gl){ctx2=canvas.getContext('2d',{alpha:false});return}
    const sh=(type,src)=>{
      const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
@@ -1731,6 +1964,9 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
    const material=['rect','size','radius','photo','soft','bg','pixel','veil','power','environment','restoreLight','inset','frame','grid','dock','tint','open'];
    base=link(flat,material);
    loc=link(frag,material);
+   rippleProg=link(rippleFrag,['prevTex','currTex','size','origin','radiusPx','preBlend'],cover);
+   gl.useProgram(rippleProg.program);
+   gl.uniform1i(rippleProg.prevTex,PREV);gl.uniform1i(rippleProg.currTex,CURR);
    for(const u of [base,loc]){
      gl.useProgram(u.program);
      gl.uniform1i(u.photo,PHOTO);gl.uniform1i(u.soft,SOFT);
@@ -1741,8 +1977,31 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
    const optics=['area','level','from','mask','size','near','far','top','bottom','lod','light','photo','taps','axis','center'];
    steps={exposure:link(exposure,optics,cover),grade:link(grade,optics,cover),diffusion:link(diffusion,optics,cover),
      resample:link(resample,optics,cover)};
-   textures=[];target=gl.createFramebuffer();rawKey='';
+   textures=[];themeSlots=[null,null];target=gl.createFramebuffer();rawKey='';lightKey='';
    gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+ }
+ function snapshot(unit){
+   if(!gl||gl.isContextLost())return false;
+   const cw=surfaceCanvas.width,ch=surfaceCanvas.height;
+   if(!cw||!ch)return false;
+   allocate(unit,cw,ch,gl.RGBA8,1);
+   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+   gl.copyTexSubImage2D(gl.TEXTURE_2D,0,0,0,0,0,cw,ch);
+   return true;
+ }
+ function drawRipple(ox,oy,radiusPx,preBlend){
+   if(!gl||gl.isContextLost()||!textures[PREV]||!textures[CURR])return;
+   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+   gl.viewport(0,0,surfaceCanvas.width,surfaceCanvas.height);
+   gl.disable(gl.BLEND);gl.disable(gl.SCISSOR_TEST);
+   gl.useProgram(rippleProg.program);
+   gl.activeTexture(gl.TEXTURE0+PREV);gl.bindTexture(gl.TEXTURE_2D,textures[PREV].id);
+   gl.activeTexture(gl.TEXTURE0+CURR);gl.bindTexture(gl.TEXTURE_2D,textures[CURR].id);
+   gl.uniform2f(rippleProg.size,w,h);
+   gl.uniform2f(rippleProg.origin,ox,oy);
+   gl.uniform1f(rippleProg.radiusPx,radiusPx);
+   gl.uniform1f(rippleProg.preBlend,preBlend);
+   gl.drawArrays(gl.TRIANGLES,0,3);
  }
  function rect(x,y,width,height,radius,extension=0){
    // 45도 모서리까지 굴절 폭 바깥인 평면만 잘라 낸다. 원형은 전부 곡면이다.
@@ -1811,24 +2070,98 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
    if(gl)gl.disable(gl.BLEND);
  }
 // CSS 레이아웃이 좌표의 유일한 기준이다. 같은 위치의 바탕은 한 번만 그린다.
+ let lastTint='',legTimer=0;
+ function applyLegibility(tint){
+   for(const [node] of items){
+     if(node.matches(paneSelector)||node.hasAttribute('data-xg-tabs'))
+       node.style.setProperty('--xg-legibility',tint);
+   }
+ }
  function palette(light,veil,contrast) {
    const tint=legibility(light,veil,contrast);
-   assign(root,'data-xg-tone',light?'dark':'light');
-   if(root.style.getPropertyValue('--xg-legibility')!==tint)root.style.setProperty('--xg-legibility',tint);
+   const tone=light?'dark':'light';
+   const toneChanged=root.getAttribute('data-xg-tone')!==tone;
+   assign(root,'data-xg-tone',tone);
+   if(lastTint!==tint){
+     lastTint=tint;
+     applyLegibility(tint);
+     clearTimeout(legTimer);
+     if(toneChanged){
+       root.style.setProperty('--xg-legibility',tint);
+     }else{
+       legTimer=setTimeout(()=>{
+         if(!dead)root.style.setProperty('--xg-legibility',lastTint);
+       },120);
+     }
+   }
  }
- function draw() {
+ function readGeometry(){
+   w=surfaceCanvas.clientWidth;h=surfaceCanvas.clientHeight;
+   if(!w||!h)return null;
+   const origin=surfaceCanvas.getBoundingClientRect();
+   if(!origin.width||!origin.height)return null;
+   const factorX=w/origin.width,factorY=h/origin.height;
+   const body=[],docks=[];
+   for(const [el,entry] of items){
+     if(entry.isPane===undefined)entry.isPane=el.matches(paneSelector)&&!el.parentElement?.closest(paneSelector);
+     if(!entry.isPane)continue;
+     const area=el.getBoundingClientRect();
+     // 떠 있는 판은 자기 캔버스를 가지므로 local 영역 밖에 있어도 화면에 보이면 그린다.
+     const seen=entry.wash?{top:0,left:0,right:innerWidth,bottom:innerHeight}:origin;
+     if(!area.width||!area.height || area.bottom<seen.top || area.top>seen.bottom ||
+        area.left>seen.right||area.right<seen.left)continue;
+     const r={left:(area.left-origin.left)*factorX, top:(area.top-origin.top)*factorY,
+              width:area.width*factorX, height:area.height*factorY};
+     r.right=r.left+r.width;
+     r.bottom=r.top+r.height;
+     const sizeChanged=entry.lastW!==r.width||entry.lastH!==r.height;
+     if(entry.wash){
+       if(entry.styleDirty||sizeChanged){
+         const cw=el.clientWidth,ch=el.clientHeight,style=getComputedStyle(el);
+         const px=v=>parseFloat(v)*(v.endsWith('%')?Math.min(cw,ch)/100:1)||0;
+         const top=px(style.borderTopLeftRadius),bottom=px(style.borderBottomLeftRadius);
+         entry.dockW=cw;entry.dockH=ch;entry.dockL=el.clientLeft;entry.dockT=el.clientTop;
+         entry.rad=Math.min(Math.max(top,bottom,1),cw/2,ch/2);
+         entry.open=[top?0:1,top&&!bottom?1:0];
+         entry.lastW=r.width;entry.lastH=r.height;entry.styleDirty=false;
+       }
+       if(!entry.dockW||!entry.dockH)continue;
+       docks.push({layer:entry.wash,x:r.left+entry.dockL,y:r.top+entry.dockT,width:entry.dockW,height:entry.dockH,
+         rad:entry.rad,open:entry.open});
+       continue;
+     }
+     if(entry.styleDirty||sizeChanged){
+       const style=getComputedStyle(el);
+       entry.hiddenVis=style.visibility==='hidden';
+       const corner=style.borderTopLeftRadius;
+       entry.rad=Math.min(parseFloat(corner)*(corner.endsWith('%')?Math.min(r.width,r.height)/100:1),r.width/2,r.height/2);
+       entry.lastW=r.width;entry.lastH=r.height;entry.styleDirty=false;
+     }
+     if(entry.hiddenVis||!Number.isFinite(entry.rad)||entry.rad<.5)continue;
+     body.push({el,r,rad:entry.rad});
+   }
+   return {w,h,origin,body,docks};
+ }
+ function draw(preRead=null) {
    const canvas=surfaceCanvas;
-   w=canvas.clientWidth;h=canvas.clientHeight;
-   if(!w||!h)return;
+   // Phase 1: Use pre-read geometry (during transition) or read ALL DOM geometry BEFORE any style writes.
    const light=state.theme==='auto'?scheme.matches:state.theme==='light';
    const veil=state.opacity/100;
    const power=state.contrast?0:1-veil*veil;
-   palette(light,veil,state.contrast);
    const renderGL=gl&&!gl.isContextLost(),renderCPU=!gl&&ctx2;
    const enabled=!opaque.matches && !!(renderGL || renderCPU);
+   let geom=preRead;
+   if(!geom){
+     if(enabled)geom=readGeometry();
+     else {w=canvas.clientWidth;h=canvas.clientHeight;}
+   }else{w=geom.w;h=geom.h;}
+   if(!w||!h)return;
+   // Phase 2: DOM writes (safe after all geometry reads).
+   palette(light,veil,state.contrast);
    assign(root,'data-xg-render',enabled?'lens':'solid');
    assign(root,'data-xg-engine',renderGL?'webgl2':renderCPU?'canvas2d':'basic');
-   if(!enabled){previous=null;return;}
+   if(!enabled||!geom){previous=null;return;}
+   const {body,docks}=geom;
    // 뷰포트가 고정된 동안 스크롤 위치 때문에 재질이나 배율을 바꾸지 않는다.
    res=Math.min(devicePixelRatio||1,gl?3:2,Math.sqrt((gl?5120*2880:1920*1080)/(w*h)));
    if(gl)res=Math.min(res,limits.size/Math.max(w,h));
@@ -1851,37 +2184,6 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
      }else ({surface,soft,backdrop,radiance}=Wallpaper.scene({w,h,res,light,balance:!Wallpaper.hasImage,dispersion}));
      gen=id;
    }
-   const origin=canvas.getBoundingClientRect();
-   if(!origin.width||!origin.height){previous=null;return}
-   const factorX=w/origin.width,factorY=h/origin.height;
-   const body=[],docks=[];
-   for(const [el,entry] of items){
-     if(!el.matches(paneSelector) || el.parentElement?.closest(paneSelector))continue;
-     const area=el.getBoundingClientRect();
-     // 떠 있는 판은 자기 캔버스를 가지므로 local 영역 밖에 있어도 화면에 보이면 그린다.
-     const seen=entry.wash?{top:0,left:0,right:innerWidth,bottom:innerHeight}:origin;
-     if(!area.width||!area.height || area.bottom<seen.top || area.top>seen.bottom ||
-        area.left>seen.right||area.right<seen.left)continue;
-     const r={left:(area.left-origin.left)*factorX, top:(area.top-origin.top)*factorY,
-              width:area.width*factorX, height:area.height*factorY};
-     r.right=r.left+r.width;
-     r.bottom=r.top+r.height;
-     if(entry.wash){
-       const width=el.clientWidth,height=el.clientHeight,style=getComputedStyle(el);
-       if(!width||!height)continue;
-       const px=v=>parseFloat(v)*(v.endsWith('%')?Math.min(width,height)/100:1)||0;
-       const top=px(style.borderTopLeftRadius),bottom=px(style.borderBottomLeftRadius);
-       docks.push({layer:entry.wash,x:r.left+el.clientLeft,y:r.top+el.clientTop,width,height,
-         rad:Math.min(Math.max(top,bottom,1),width/2,height/2),open:[top?0:1,top&&!bottom?1:0]});
-       continue;
-     }
-     const style=getComputedStyle(el);
-     if(style.visibility==='hidden')continue;
-     const corner=style.borderTopLeftRadius;
-     const rad=Math.min(parseFloat(corner)*(corner.endsWith('%')?Math.min(r.width,r.height)/100:1),r.width/2,r.height/2);
-     if(!Number.isFinite(rad)||rad<.5)continue;
-     body.push({el,r,rad});
-   }
    const key=[id,veil,power].join('/');
    const spoiled=[];
    if(renderGL){
@@ -1903,11 +2205,12 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
        else RasterLens.panel(dock,at,tint,res,veil,power);
      }
    }
-   if(!spoiled.length&&previous?.key===key&&body.length===previous.body.length&&body.every(({r,rad,el},i)=>{
+   const sameLayout=previous?.id===id&&body.length===previous.body.length&&body.every(({r,rad,el},i)=>{
      const old=previous.body[i];
      return el===old.el&&rad===old.rad&&r.left===old.r.left&&r.top===old.r.top&&
        r.width===old.r.width&&r.height===old.r.height;
-   })){
+   });
+   if(!spoiled.length&&previous?.key===key&&sameLayout){
      paintSelections(key);
      return;
    }
@@ -1915,7 +2218,8 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
    // 겹친 판의 순서가 달라지면 같은 사각형도 다른 색일 수 있다.
    const sameOrder=previous?.key===key&&body.length===previous.body.length&&
      body.every(({el},i)=>el===previous.body[i].el);
-   const changed=sameOrder?damage(previous.body,body,width,height,sx,sy,spoiled):null;
+   const changed=sameOrder?damage(previous.body,body,width,height,sx,sy,spoiled):
+     sameLayout?paneClips(body,width,height,sx,sy,spoiled):null;
    const partial=changed?.length&&changed.length<=18&&
      changed.reduce((n,c)=>n+(c.x2-c.x)*(c.y2-c.y),0)<.78*width*height;
    if(renderCPU)RasterLens.frame(surface,soft,ctx2,id,backdrop,radiance,partial);
@@ -1936,7 +2240,7 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
      paint(body,veil,power);
    }
    if(renderCPU)RasterLens.paint(ctx2);
-   previous={key,body};
+   previous={key,id,body};
    paintSelections(key);
  }
  function setup() {
@@ -1947,14 +2251,18 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
      surfaceCanvas=next;gl=null;ctx2=next.getContext('2d',{alpha:false});
    }
    listen(surfaceCanvas,'webglcontextlost',event=>{
-     event.preventDefault();root.dataset.xgRender='solid';request();
+     event.preventDefault();clearTimeout(warmTimer);warmTimer=0;root.dataset.xgRender='solid';request();
    });
    listen(surfaceCanvas,'webglcontextrestored',()=>{gen='';previous=null;epoch++;init();request()});
  }
- return {setup,draw,dispose(){
-   gl?.getExtension('WEBGL_lose_context')?.loseContext();
-   Wallpaper.release();previous=null;surface=null;gl=null;ctx2=null;paper=null;soft=null;radiance=null;backdrop=null;
- }};
+ return {setup,draw,readGeometry,snapshot,drawRipple,get hasGL(){return !!(gl&&!gl.isContextLost())},
+   get prevUnit(){return PREV},get currUnit(){return CURR},
+   dispose(){
+     clearTimeout(warmTimer);warmTimer=0;clearTimeout(legTimer);legTimer=0;
+     dropThemes();
+     gl?.getExtension('WEBGL_lose_context')?.loseContext();
+     Wallpaper.release();previous=null;surface=null;gl=null;ctx2=null;paper=null;soft=null;radiance=null;backdrop=null;
+   }};
 })();
 
 const selected='[aria-pressed="true"],[aria-selected="true"],[aria-current]:not([aria-current="false"])';
@@ -2008,7 +2316,7 @@ function syncDisabled(entry,restore=false) {
   watchDisabled.takeRecords();
 }
 function register(node) {
-  const entry={node,added:[],signature:signature(node)};
+  const entry={node,added:[],signature:signature(node),styleDirty:true};
   items.set(node,entry);
   const add=(tag,cls,host=node)=>{
     const el=generated(tag,cls);
@@ -2029,6 +2337,7 @@ function register(node) {
     const input=node.querySelector('input[type=range]');
     if(input){
       entry.input=input;
+      if(level!=null)node.style.setProperty('--xg-veil',String(level));
       entry.disabled=input.disabled;
       entry.watchDisabled=new MutationObserver(()=>{
         entry.disabled=input.disabled;
@@ -2048,6 +2357,9 @@ const signature=el=>['pane','float','switch','tabs','opacity'].map(key=>el.getAt
 function unregister(entry) {
   entry.slide?.cancel();entry.stop?.abort();
   sizeObserver.unobserve(entry.node);
+  entry.node.style.removeProperty('--xg-veil');
+  entry.node.style.removeProperty('--xg-frost');
+  entry.node.style.removeProperty('--xg-legibility');
   for(const child of entry.added)child.remove();
   if(entry.input) {
     syncDisabled(entry,true);entry.watchDisabled.disconnect();
@@ -2058,7 +2370,9 @@ function unregister(entry) {
   items.delete(entry.node);
 }
 function syncOptions() {
-  assign(root,'data-xg-theme',(state.theme==='auto'?scheme.matches:state.theme==='light')?'light':'dark');
+  const light=state.theme==='auto'?scheme.matches:state.theme==='light';
+  assign(root,'data-xg-theme',light?'light':'dark');
+  assign(root,'data-xg-tone',light?'dark':'light');
   if(!enabledMotion())cancelWave?.();
   assign(root,'data-xg-motion',enabledMotion()?'on':'off');
   assign(root,'data-xg-contrast',state.contrast?'more':'normal');
@@ -2079,19 +2393,27 @@ function layout() {
     if(!root.contains(node)||signature(node)!==entry.signature||
        entry.added.some(n=>!node.contains(n))||(node.hasAttribute('data-xg-opacity')&&node.querySelector('input[type=range]')!==(entry.input||null)))
       unregister(entry);
+    else {entry.styleDirty=true;entry.isPane=undefined;}
   }
   for(const node of root.querySelectorAll(query)){
     const entry=items.get(node)||register(node);
+    entry.styleDirty=true;entry.isPane=undefined;
     if(entry.drop)move(entry);
   }
   syncOptions();
   if(hasCanvas)syncPanes();
+  const light=state.theme==='auto'?scheme.matches:state.theme==='light';
+  const tNow=legibility(light,state.opacity/100,state.contrast);
+  for(const [node] of items){
+    if(node.matches(paneSelector)||node.hasAttribute('data-xg-tabs'))
+      node.style.setProperty('--xg-legibility',tNow);
+  }
 }
-function frame(){
+function frame(preRead=null){
   scheduled=0;
   if(dead)return;
-  if(layoutNeeded)layout();
-  try { renderer.draw(); } catch(error) {
+  if(layoutNeeded&&!preRead)layout();
+  try { renderer.draw(preRead); } catch(error) {
     root.dataset.xgRender='solid';
     if(!failed)root.dispatchEvent(new CustomEvent('xg-error',{detail:error}));
     failed=true;syncOptions();
@@ -2103,7 +2425,7 @@ let failed=false;
 function request(layoutChange=false) {
   if(dead)return;
   if(layoutChange===true)layoutNeeded=true;
-  if(!scheduled)scheduled=requestAnimationFrame(frame);
+  if(!scheduled)scheduled=requestAnimationFrame(()=>frame());
 }
 function refresh(){request(true)}
 function invalidate(){revision++;request()}
@@ -2123,7 +2445,7 @@ const changes=new MutationObserver(list=>{
 });
 function destroy() {
   if(dead)return;
-  dead=true;controller.abort();cancelWave?.();
+  dead=true;clearTimeout(veilTimer);veilTimer=0;controller.abort();cancelWave?.();
   changes.disconnect();sizeObserver.disconnect();watcher.disconnect();
   for(const el of mounted) panes.get(el)?.destroy();
   mounted.clear();
@@ -2136,10 +2458,25 @@ function destroy() {
   }
   instances.delete(root);
 }
-function render(){
+function render(preRead=null){
   if(dead)return;
   cancelAnimationFrame(scheduled);
-  layoutNeeded=true;frame();
+  if(!preRead)layoutNeeded=true;
+  frame(preRead);
+}
+// Exact cubic-bezier(.16, .58, .26, 1) evaluator for zero-readback GPU ripple transitions.
+function easeRipple(u){
+  if(u<=0)return 0;if(u>=1)return 1;
+  let t=u;
+  for(let i=0;i<5;i++){
+    const mt=1-t;
+    const x=3*mt*mt*t*.16+3*mt*t*t*.26+t*t*t;
+    const dx=3*mt*mt*.16+6*mt*t*(.26-.16)+3*t*t*(1-.26);
+    if(Math.abs(dx)<1e-5)break;
+    t=clamp(t-(x-u)/dx,0,1);
+  }
+  const mt=1-t;
+  return 3*mt*mt*t*.58+3*mt*t*t+t*t*t;
 }
 // 클릭한 곳부터 새 바탕이 드러난다. 문자열과 입력 요소는 한 번도 복제하지 않는다.
 let cancelWave;
@@ -2148,16 +2485,52 @@ function transition(patch,from) {
   if(dead||!enabledMotion()||patch.motion===false||root.dataset.xgRender!=='lens'||!surfaceCanvas.animate){
     update(patch);render();return;
   }
-  const r=surfaceCanvas.getBoundingClientRect();
+  // Read ALL layout geometry BEFORE mutating data-xg-theme to avoid forced synchronous style recalc.
+  const geom=items.size&&!layoutNeeded?renderer.readGeometry():null;
+  const r=geom?geom.origin:surfaceCanvas.getBoundingClientRect();
   const anchor=from?.getBoundingClientRect?.()||r;
   const x=(from?.clientX??(anchor.left+anchor.width/2))-r.left;
   const y=(from?.clientY??(anchor.top+anchor.height/2))-r.top;
   const extent=Math.ceil(Math.hypot(Math.max(x,r.width-x),Math.max(y,r.height-y)))+2;
+  const before=root.dataset.xgTheme;
+  // Pure-WebGL GPU-to-GPU ripple transition: eliminates 2x synchronous 2D drawImage(webgl) stalls.
+  if(renderer.hasGL&&renderer.snapshot(renderer.prevUnit)){
+    state=options(state,patch);
+    if('background' in patch)revision++;
+    syncOptions();
+    render(geom);
+    if(root.dataset.xgRender!=='lens'||!enabledMotion()||!renderer.hasGL)return;
+    if(!renderer.snapshot(renderer.currUnit))return;
+    const preBlend=before!==root.dataset.xgTheme?.61:0;
+    const marker=generated('span','xg-previous');
+    marker.style.display='none';
+    surfaceCanvas.before(marker);
+    const start=performance.now();
+    let rafId=0;
+    const stop=(restore=true)=>{
+      if(cancelWave!==stop)return;
+      cancelWave=null;
+      if(rafId)cancelAnimationFrame(rafId);
+      if(restore&&renderer.hasGL)renderer.drawRipple(x,y,extent+12,preBlend);
+      marker.remove();
+    };
+    cancelWave=stop;
+    // Paint initial frame synchronously so the click-to-first-paint frame shows immediately.
+    renderer.drawRipple(x,y,0,preBlend);
+    const step=now=>{
+      if(cancelWave!==stop)return;
+      const u=clamp((now-start)/660,0,1);
+      if(u>=1){stop(true);return;}
+      renderer.drawRipple(x,y,extent*easeRipple(u),preBlend);
+      rafId=requestAnimationFrame(step);
+    };
+    rafId=requestAnimationFrame(step);
+    return;
+  }
   const ghost=generated('canvas','xg-surface xg-previous');
   ghost.width=surfaceCanvas.width;ghost.height=surfaceCanvas.height;
   const g=ghost.getContext('2d',{alpha:false});
   if(!g){update(patch);render();return}
-  const before=root.dataset.xgTheme;
   g.drawImage(surfaceCanvas,0,0);
   update(patch);render();
   if(root.dataset.xgRender!=='lens'||!enabledMotion())return;
@@ -2201,5 +2574,5 @@ try {
 } catch(error) {destroy();throw error}
 return api;
 }
-global.GlassomUI=Object.freeze({mount,version:'3.1.0'});
+global.GlassomUI=Object.freeze({mount,version:'3.2.0'});
 })(window);
