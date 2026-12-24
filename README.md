@@ -2,14 +2,14 @@
 
 **GlassomUI**는 웹과 앱에 배경이 굴절되는 유리를 적용하는 Codex 스킬입니다. 유리판을 옮기면 안쪽의 건물과 교량이 휘고, 가장자리에 모이는 빛은 사진의 색과 밝기를 따라갑니다. 글자와 아이콘은 그대로 읽을 수 있습니다.
 
-[사진으로 체험하기](https://github.com/kimbad1992/GlassomUI/releases/latest/download/STILL.html) · [18초 영상](https://github.com/kimbad1992/GlassomUI/releases/latest/download/STILL.mp4) · [앱 예제](https://github.com/kimbad1992/GlassomUI/releases/latest/download/GlassomUI.html) · [스킬 ZIP](https://github.com/kimbad1992/GlassomUI/releases/latest/download/glassomui.zip) · [디자인 규칙](skills/glassomui/references/design.md)
+[Prism 렌즈 비교](https://github.com/kimbad1992/GlassomUI/releases/latest/download/GlassomUI-Prism.html) · [사진으로 체험하기](https://github.com/kimbad1992/GlassomUI/releases/latest/download/STILL.html) · [앱 예제](https://github.com/kimbad1992/GlassomUI/releases/latest/download/GlassomUI.html) · [스킬 ZIP](https://github.com/kimbad1992/GlassomUI/releases/latest/download/glassomui.zip) · [디자인 규칙](skills/glassomui/references/design.md)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="media/photo-city-desktop.png">
   <img src="media/city.webp" width="900" alt="뉴욕의 실제 사진 위에서 움직이는 원형 유리. 고층 건물의 수직선과 다리의 케이블이 유리 가장자리를 따라 휜다.">
 </picture>
 
-**Chromium에서 실행한 화면입니다.** 위 영상은 [뉴욕 사진 위의 전체 화면](media/photo-city-desktop.png)에서 유리판을 드래그하는 영역을 보여 줍니다. [전체 영상](https://github.com/kimbad1992/GlassomUI/releases/latest/download/STILL.mp4)에서 세 가지 모양이 사진에 따라 빛을 모으는 모습을 비교할 수 있습니다.
+**Chromium에서 실행한 화면입니다.** 위 영상은 [뉴욕 사진 위의 전체 화면](media/photo-city-desktop.png)에서 유리판을 드래그하는 영역을 보여 줍니다. [STILL 갤러리](https://github.com/kimbad1992/GlassomUI/releases/latest/download/STILL.html)에서 세 가지 모양이 사진에 따라 빛을 모으는 모습을 직접 비교할 수 있습니다.
 
 ## 3.2 Hybrid Optics · 풀바디 4도형 굴절과 TIR 테두리 광도파관
 
@@ -29,7 +29,7 @@
 | :---: | :---: | :---: |
 | ![캡슐의 양 끝으로 모이는 능선](media/photo-mountain.png) | ![원형 유리 안에서 휘는 건물](media/photo-city.png) | ![밝은 테마의 둥근 모서리로 모이는 햇빛](media/photo-forest.png) |
 
-[STILL.html](https://github.com/kimbad1992/GlassomUI/releases/latest/download/STILL.html)을 내려받아 브라우저에서 엽니다. 사진 원본 세 장과 글꼴이 포함된 약 39 MiB의 단일 파일입니다.
+[STILL.html](https://github.com/kimbad1992/GlassomUI/releases/latest/download/STILL.html)을 내려받아 브라우저에서 엽니다. 기본 릴리즈 파일은 기본 풍경 일러스트 세 장과 글꼴이 포함된 단일 HTML이며, `--photos` 옵션으로 원본 JPEG 세 장을 묶으면 약 39 MiB의 오프라인 파일로 내보낼 수 있습니다.
 
 1. **도시**를 고르고 유리판을 창문이나 다리 위로 끕니다. 유리판을 누르면 캡슐, 원형, 둥근 사각형으로 모양이 바뀝니다. 방향키로 옮기거나 **중앙**으로 되돌릴 수도 있습니다.
 2. **불투명도**를 움직여 배경과 유리의 농도를 바꿉니다. 시작값은 28%입니다. 곡률과 색 분산은 모양과 그 자리의 빛에 맞춰 바뀝니다.
@@ -68,7 +68,7 @@
   <img src="media/skyline.webp" width="896" alt="도시 일러스트 위에서 움직이는 유리판과 또렷하게 유지되는 글자">
 </picture>
 
-[일러스트 배경 3종 영상 · 25.2초](https://github.com/kimbad1992/GlassomUI/releases/latest/download/GlassomUI.mp4)
+[GlassomUI 앱 예제 열기](https://github.com/kimbad1992/GlassomUI/releases/latest/download/GlassomUI.html) · [v3.1.0 일러스트 배경 3종 영상 (25.2초)](https://github.com/kimbad1992/GlassomUI/releases/download/v3.1.0/GlassomUI.mp4)
 
 ## 3.2의 렌더링과 성능
 

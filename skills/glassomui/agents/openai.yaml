@@ -1,4 +1,4 @@
 interface:
   display_name: "GlassomUI"
-  short_description: "웹과 앱에 배경 굴절, 움직이는 선택 렌즈와 접근성 규칙을 적용합니다"
-  default_prompt: "$glassomui로 이 화면의 조작부에 유리 굴절과 이동하는 선택 렌즈를 적용하고, 휴대폰과 PC에서 배경과 글자 대비를 확인해 줘."
+  short_description: "웹과 앱에 4도형 리퀴드 글래스 굴절, TIR 테두리 빛 전도, 120fps 파이프라인과 접근성 규칙을 적용합니다"
+  default_prompt: "$glassomui로 이 화면의 조작부에 도형별 3D 유리 굴절, 테두리 광원 전도, 이동하는 선택 렌즈를 적용하고, 휴대폰과 PC에서 라이트/다크 투명도와 120fps 성능을 확인해 줘."

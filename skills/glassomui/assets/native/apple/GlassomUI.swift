@@ -35,12 +35,12 @@ private struct GlassomSurface: ViewModifier {
                     .allowsHitTesting(false)
             }
         } else {
-            // A small corner can still bend a wide band on a large pane.
+            // Cover both wide slab refraction and the 2-stage TIR contour waveguide (up to 158pt).
             let slab = min(CGFloat(72), 0.67 * cap + 0.21 * corner)
             let nested = role == .knob || role == .selection
             let reach = nested
                 ? 2 * corner + max(rect.width, rect.height) * 0.07 + 26
-                : 2 * max(corner, slab) + 16
+                : max(CGFloat(164), 2 * max(corner, slab) + 16)
             let shader = ShaderLibrary.glassomUI(
                 .boundingRect,
                 .float4(rect.minX, rect.minY, rect.width, rect.height),
