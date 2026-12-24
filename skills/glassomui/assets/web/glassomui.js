@@ -1984,7 +1984,7 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
    if(!gl||gl.isContextLost())return false;
    const cw=surfaceCanvas.width,ch=surfaceCanvas.height;
    if(!cw||!ch)return false;
-   allocate(unit,cw,ch,gl.RGBA8,1);
+   allocate(unit,cw,ch,gl.RGB8,1);
    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
    gl.copyTexSubImage2D(gl.TEXTURE_2D,0,0,0,0,0,cw,ch);
    return true;
