@@ -15,9 +15,9 @@ python3 scripts/export.py templates ../glass-example/templates
 python3 scripts/export.py fonts ../glass-example/fonts
 ```
 
-`export.py web`은 다음 7개 파일을 복사한다:
-- **`glassomui-all.css`** (권장 1-Link 통합 번들: 토큰 + 광학 엔진 + 공식 컴포넌트 키트)
-- 모듈 분리용 `glassomui-tokens.css`, `glassomui.css`, `glassomui-kit.css` (`@layer glassomui.tokens, glassomui.optics, glassomui.kit` 계층 격리)
+`export.py web`은 다음 8개 파일을 복사한다:
+- **`glassomui-all.css`** (권장 1-Link 통합 번들: 토큰 + 광학 엔진 + 공식 컴포넌트 키트 + Dew 스타일)
+- 모듈 분리용 `glassomui-tokens.css`, `glassomui.css`, `glassomui-kit.css`, `glassomui-dew.css` (`@layer glassomui.tokens, glassomui.optics, glassomui.kit, glassomui.dew` 계층 격리). Dew를 쓰지 않으면 마지막 파일은 빼도 된다.
 - `glassomui.js` (WebGL 2 · Canvas 2D 렌더러), `glassomui-icons.svg` (24종 공식 SVG 스프라이트), `glassomui-tailwind.preset.js` (Tailwind 토큰 프리셋)
 
 별도 커스텀 CSS 없이 `glassomui-all.css`와 `glassomui.js`만 연결하면 모든 프로젝트가 동일한 GlassomUI UI를 즉시 공유한다. 아래를 `../glass-example/index.html`에 저장하거나 `templates/dashboard.html`을 그대로 출발점으로 삼는다.
@@ -64,6 +64,32 @@ python3 scripts/export.py fonts ../glass-example/fonts
 </html>
 ```
 
+### 유리 스타일 고르기 (Prism · Dew)
+
+같은 HTML을 두 가지 유리로 그린다. 기본값은 `prism`이고, 스타일을 정하지 않은 앱의 화면은 달라지지 않는다.
+
+![같은 화면을 어두운 도시와 밝은 숲길 위에서 Prism과 Dew로 그린 네 장](images/styles.webp)
+
+| | Prism (기본) | Dew |
+| --- | --- | --- |
+| 굴절 | 안쪽까지 볼록하게 휘고 주변의 빛이 테두리를 타고 흐른다 | 가운데는 평평하고 가장자리에서만 배경을 접는다. 색 번짐이 없다 |
+| 흐림 | 배경이 맑게 비친다 | 기본값에서는 배경의 색만 남을 만큼 크게 흐리다 |
+| 손잡이 | 크리스털 | 흰색. 누르거나 움직이는 동안에만 유리가 된다 |
+| 하단 메뉴 | 배경만 굴절시킨다 | 아래로 스크롤되는 내용까지 비춘다 |
+| 그리는 곳 | WebGL 2, Canvas 2D, Android, Apple, GLSL | WebGL 2 |
+
+```js
+const ui = GlassomUI.mount(root, {style: 'dew'});
+ui.transition({style: 'prism'}, button); // 누른 곳에서부터 바뀐다
+ui.update({style: 'dew'});               // 곧바로 바꾼다
+```
+
+- 같은 숫자라도 두 스타일의 진하기가 다르다. 불투명도 없이 스타일만 바꾸면 그 스타일에서 마지막으로 쓴 값으로 돌아가고, 처음이면 50이다. 앱이 설정을 저장한다면 스타일마다 따로 저장한다.
+- `ui.style`은 지금 그리는 스타일이다. WebGL 2를 쓸 수 없으면 `dew`를 골라도 `prism`이다. 선택 버튼은 이 값에 맞춰 표시한다.
+- 앱의 CSS를 스타일에 맞춰 달리하려면 루트의 `data-xg-style`을 읽는다. 하단 메뉴는 Dew에서 내용의 너비에 맞춰 좁아진다.
+- Dew의 하단 메뉴와 떠 있는 판은 브라우저의 배경 필터를 쓴다. Chromium에서는 굴절까지 하고, Safari를 비롯한 다른 브라우저에서는 흐림과 톤만 입힌다. 모달과 `.xg-sheet`는 Prism처럼 배경만 비춘다.
+- 스타일은 루트마다 하나다. 한 페이지의 루트끼리는 다를 수 있다.
+
 ### 브랜드 슬롯 커스터마이징 (허용 범위)
 유리 질감·반경·패딩·타이포 스케일은 잠그고, 브랜드 포인트가 필요할 때만 `:root` 또는 마운트 루트에 아래 변수만 지정한다:
 ```css
@@ -77,9 +103,9 @@ python3 scripts/export.py fonts ../glass-example/fonts
 브랜드 슬롯을 바꾸면 강조 버튼(`.xg-btn--primary`), 진행선(`.xg-meter`, `.xg-spark`, 슬라이더), 활성 스위치(`[data-xg-switch][aria-checked=true]`), 활성 빠른 제어 타일, 활성 탭 텍스트가 일괄 연동된다.
 
 ### Tailwind CSS 연동 시 `@layer` 순서 규칙
-`glassomui-all.css`는 `@layer glassomui.tokens, glassomui.optics, glassomui.kit` 계층을 사용한다. Tailwind의 `@layer base`(Preflight)가 GlassomUI 키트를 덮어쓰지 않도록 진입 CSS 최상단에 계층 순서를 선언한다:
+`glassomui-all.css`는 `@layer glassomui.tokens, glassomui.optics, glassomui.kit, glassomui.dew` 계층을 사용한다. Tailwind의 `@layer base`(Preflight)가 GlassomUI 키트를 덮어쓰지 않도록 진입 CSS 최상단에 계층 순서를 선언한다:
 ```css
-@layer base, glassomui.tokens, glassomui.optics, glassomui.kit, components, utilities;
+@layer base, glassomui.tokens, glassomui.optics, glassomui.kit, glassomui.dew, components, utilities;
 ```
 Tailwind v3는 기본적으로 레이어가 없는 Preflight를 출력하므로, `tailwind.config.js`에 `presets: [require('./glass/glassomui-tailwind.preset.js')]`와 `corePlugins: { preflight: false }`를 두거나 `@tailwind base`를 `@layer base { ... }`로 감싼다.
 
@@ -118,12 +144,12 @@ python3 scripts/export.py gallery ../STILL-photos.html --photos ../photos
 | 불투명도 | `data-xg-opacity`의 직계 자식으로 0~100, 간격 1인 입력 하나. `data-xg-output`을 백분율에 붙인다. 같은 루트의 모든 입력이 동기화된다. 설정은 앱이 저장한다. |
 | 강조 | `data-xg-action`을 누르는 요소 자체에 붙인다. `::after`가 비어 있어야 한다. 콘텐츠를 별도 포인터 영역으로 만들지 않는다. |
 
-`GlassomUI.mount(root, options)`는 연결된 HTML 요소마다 한 번 호출한다. 기본값은 `{opacity:50, theme:'auto', background:'azure', motion:true, contrast:false, local:false}`다. `theme`은 `auto`, `light`, `dark` 중 하나다. `local`은 마운트할 때만 정한다.
+`GlassomUI.mount(root, options)`는 연결된 HTML 요소마다 한 번 호출한다. 기본값은 `{style:'prism', opacity:50, theme:'auto', background:'azure', motion:true, contrast:false, local:false}`다. `style`은 `prism`이나 `dew`, `theme`은 `auto`, `light`, `dark` 중 하나다. `local`은 마운트할 때만 정한다.
 
 - `ui.update({opacity:35})`는 다음 프레임을 예약한다. `ui.transition({theme:'light'}, button)`은 버튼이나 포인터 위치에서 새 배경을 펼친다. 밝기만 바꿀 때는 `theme`만 전달한다. `background`를 다시 넘기면 배경이 바뀐 것으로 처리해 준비된 장면을 폐기한다. 중간에 스크롤하거나 다시 전환하면 이전 화면을 정리한다.
 - `ui.refresh()`는 다음 프레임에 좌표를 갱신한다. `ui.render()`는 현재 프레임에 즉시 그린다. 위치만 변하는 CSS 애니메이션으로 판을 옮길 때는 진행 중 매 프레임 `render()`를 호출한다. WebGL 2에서는 시작한 뒤 `refresh()`를 한 번 부르면 끝날 때까지 따라간다. 조작부의 렌즈는 무엇이 옮기든 스스로 따라간다. 다만 스타일시트를 교체해 투명도만 바꾸는 것처럼 자리도 DOM도 그대로인 변경은 알 수 없으므로 `refresh()`를 부른다. 유리가 그려진 `.xg-surface`를 다른 캔버스로 복사할 때도 바로 앞에서 `render()`를 부른다. 화면에 표시된 뒤에는 비어 있을 수 있다. 일반적인 크기, 선택, 스크롤, 노드 변경은 자동 감지한다.
 - `ui.invalidate()`는 원본 사진, 캔버스 또는 그리기 콜백의 콘텐츠가 바뀌었을 때 쓴다. 정지 배경은 다시 그릴 필요가 없다. 표면만 이동하면 `refresh()`로 충분하다.
-- `ui.opacity`는 현재 값, `ui.engine`은 `webgl2`, `canvas2d` 또는 `basic`, `ui.motion`은 시스템 설정을 반영한 동작 허용 여부다. 최종 표시 상태는 루트의 `data-xg-render`에서 `lens` 또는 `solid`로 구분한다.
+- `ui.style`은 지금 그리는 스타일, `ui.opacity`는 현재 값, `ui.engine`은 `webgl2`, `canvas2d` 또는 `basic`, `ui.motion`은 시스템 설정을 반영한 동작 허용 여부다. 최종 표시 상태는 루트의 `data-xg-render`에서 `lens` 또는 `solid`로 구분한다.
 - `ui.destroy()`는 이벤트와 관찰자, 생성 레이어, 전환, 공유 필터 참조와 렌더링 자원을 정리한다. 마운트한 컴포넌트가 해제될 때 부른다. 기존 애플리케이션의 데이터와 이벤트는 호스트가 관리한다.
 
 ## 배경 연결

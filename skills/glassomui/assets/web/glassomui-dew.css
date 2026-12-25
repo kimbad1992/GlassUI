@@ -1,0 +1,90 @@
+/* GlassomUI Dew | 두 번째 유리 스타일. 루트가 data-xg-style="dew"일 때만 적용되고 Prism의 규칙은 바꾸지 않는다.
+   굴절과 색은 glassomui.js의 Dew 셰이더가 그린다. 여기서는 조작부의 모양과 아래 내용을 비추는 막대를 정한다.
+   색은 tokens.json의 styles.dew에서 만든 glassomui-tokens.css에 있다. */
+@layer glassomui.tokens, glassomui.optics, glassomui.kit, glassomui.dew;
+
+@layer glassomui.dew {
+/* 유리 위에 유리를 겹치지 않는다. 유리 안의 유리는 옅게 채운 면이 된다. */
+[data-xg-style=dew][data-xg-render=lens] :is([data-xg-pane],[data-xg-float]) [data-xg-pane] {
+  background:var(--xg-highlight);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;
+}
+
+/* ── 손잡이와 선택 표시 ──
+   평소에는 흰 알약이다. 누르거나 옮기는 동안(data-xg-lifted)에만 유리로 떠오르고 그 렌즈는 캔버스가 그린다. */
+[data-xg-style=dew] :is(.xg-knob,.xg-thumb) {
+  height:24px;aspect-ratio:auto;scale:none;background:#fff;box-shadow:0 1px 5px rgb(0 0 0 / .17);
+}
+[data-xg-style=dew] :is(.xg-knob,.xg-thumb)[data-xg-lifted] {
+  scale:1.5;background:rgb(255 255 255 / .1);box-shadow:0 3px 10px rgb(0 0 0 / .16),0 0 0 .4px rgb(0 0 0 / .2);
+}
+[data-xg-style=dew] :is(.xg-knob,.xg-thumb)::before,[data-xg-style=dew] :is(.xg-knob,.xg-thumb)::after,
+[data-xg-style=dew] .xg-bed>.xg-lens::after {content:none}
+[data-xg-style=dew] :is(.xg-knob,.xg-thumb,.xg-bed>.xg-lens)>.xg-shine {display:none}
+[data-xg-style=dew] .xg-bed>.xg-lens {box-shadow:none}
+[data-xg-style=dew] .xg-bed>.xg-lens::before {background:rgb(0 0 0 / .08);box-shadow:none;backdrop-filter:none}
+[data-xg-style=dew][data-xg-tone=light] .xg-bed>.xg-lens::before {background:rgb(0 0 0 / .27)}
+[data-xg-style=dew] .xg-bed>.xg-lens[data-xg-lifted]::before {opacity:.25}
+[data-xg-style=dew][data-xg-motion=on] .xg-bed>.xg-lens::before {transition:opacity .16s ease}
+
+/* ── 슬라이더와 스위치 ── */
+[data-xg-style=dew] [data-xg-opacity] {--xg-knob:37px}
+[data-xg-style=dew] .xg-line {background:rgb(0 0 0 / .1)}
+[data-xg-style=dew][data-xg-tone=light] .xg-line {background:rgb(255 255 255 / .09)}
+/* 캡슐 63x28, 손잡이 37x24, 안쪽 여백 2 */
+[data-xg-style=dew] [data-xg-switch] {width:63px;min-width:63px}
+[data-xg-style=dew] [data-xg-switch]::before {
+  inset:8px 0;translate:none;width:auto;height:auto;background:rgb(60 60 67 / .3);box-shadow:none;transition:background-color .25s ease;
+}
+[data-xg-style=dew][data-xg-tone=light] [data-xg-switch]::before {background:rgb(235 235 245 / .3)}
+[data-xg-style=dew] [data-xg-switch][aria-checked=true]::before {background:var(--xg-brand-progress,#34c759)}
+[data-xg-style=dew][data-xg-tone=light] [data-xg-switch][aria-checked=true]::before {
+  background:var(--xg-brand-progress-dark,var(--xg-brand-progress,#30d158));
+}
+[data-xg-style=dew] .xg-knob {left:2px;width:37px}
+/* transform으로 옮기면 떠오르며 커질 때 옮긴 거리까지 커진다. */
+[data-xg-style=dew] [data-xg-switch][aria-checked=true]>.xg-knob {transform:none;translate:22px 0}
+[data-xg-style=dew][data-xg-motion=on] .xg-knob {
+  transition:translate .32s cubic-bezier(.3,.8,.3,1),scale .22s cubic-bezier(.2,.8,.3,1.3),background-color .16s ease;
+}
+[data-xg-style=dew][data-xg-motion=on] .xg-thumb {transition:scale .22s cubic-bezier(.2,.8,.3,1.3),background-color .16s ease}
+
+/* ── 아래 내용을 비추는 막대 ──
+   Chromium에서는 라이브러리가 굴절까지 하는 필터를 --xg-live-day와 --xg-live-night에 넣는다. 그 밖에는 흐림과 톤만 입힌다. */
+.xg-panel[data-xg-live] {
+  background:rgb(255 255 255 / .5);
+  -webkit-backdrop-filter:blur(12px) saturate(2);backdrop-filter:blur(12px) saturate(2);
+}
+[data-xg-tone=light] .xg-panel[data-xg-live] {
+  background:rgb(255 255 255 / .08);
+  -webkit-backdrop-filter:blur(12px) saturate(1.15) brightness(.86);backdrop-filter:blur(12px) saturate(1.15) brightness(.86);
+}
+[data-xg=svg] .xg-panel[data-xg-live] {background:none;backdrop-filter:var(--xg-live-day)}
+[data-xg=svg][data-xg-tone=light] .xg-panel[data-xg-live] {background:none;backdrop-filter:var(--xg-live-night)}
+/* 불투명도 50%부터 바탕색으로 덮어 간다. */
+.xg-panel[data-xg-live]::before {background:#f4f5f9;opacity:calc(2 * var(--xg-veil,.5) - 1);box-shadow:none}
+[data-xg-tone=light] .xg-panel[data-xg-live]::before {background:#1b1c20}
+[data-xg-contrast=more] .xg-panel[data-xg-live]::before {opacity:.72}
+.xg-panel[data-xg-live]::after {
+  content:"";padding:0;background:none;-webkit-mask:none;mask:none;
+  box-shadow:inset 0 .7px .5px rgb(255 255 255 / .5),inset 0 -.7px .5px rgb(255 255 255 / .42),inset 0 2px 4px -2px rgb(255 255 255 / .22),0 0 0 .5px rgb(0 0 0 / .22);
+}
+.xg-panel[data-xg-live]~.xg-bed>.xg-lens[data-xg-lifted] {
+  box-shadow:inset 0 .7px .5px rgb(255 255 255 / .6),inset 0 -.7px .5px rgb(255 255 255 / .5),0 1px 6px rgb(0 0 0 / .14);
+}
+
+/* ── 키트 ── */
+/* 글자 뒤의 명암은 유리의 톤이 맡는다. */
+[data-xg-style=dew][data-xg-render=lens] :where(.xg-card,.xg-hero,.xg-opacity-bar,.xg-input-pill) {--xg-shade:0;background:var(--xg-legibility)}
+[data-xg-style=dew] :is(.xg-btn,.xg-icon-btn):not([data-xg-pane]) {box-shadow:none}
+[data-xg-style=dew] :is(.xg-btn:not(.xg-btn--ink,.xg-btn--ghost),.xg-quick-tile)[data-xg-pane] {box-shadow:var(--xg-lift)}
+[data-xg-style=dew] .xg-btn--primary {background:var(--xg-progress);color:#fff}
+[data-xg-style=dew] .xg-quick-btn[aria-pressed=true] .xg-quick-tile {background:#fff}
+[data-xg-style=dew] .xg-nav {padding:4px}
+@media (max-width: 850px) {
+  [data-xg-style=dew] .xg-nav:not(.xg-nav--inline) {
+    bottom:max(12px, calc(env(safe-area-inset-bottom) - 13px));width:max-content;max-width:calc(100% - 24px);
+  }
+  [data-xg-style=dew] .xg-nav > :is(button,a) {font-size:11px;gap:1px;height:54px;min-width:88.67px}
+  [data-xg-style=dew] .xg-nav > :is(button,a) :is(.xg-icon,i) {font-size:26px}
+}
+}

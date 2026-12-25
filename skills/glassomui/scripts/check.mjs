@@ -16,7 +16,7 @@ const demo = process.argv[2] ? resolve(process.argv[2]) : join(temp, 'sample.htm
 const errors = [];
 let browser;
 
-async function page(width, height, mode = '') {
+async function page(width, height, mode = '', style='') {
   const mobile = width < 500;
   const p = await browser.newPage({
     viewport:{width,height}, deviceScaleFactor:1, hasTouch:mobile, isMobile:mobile,
@@ -28,6 +28,16 @@ async function page(width, height, mode = '') {
     return route.abort();
   });
   p.on('pageerror', e => errors.push(e.message));
+  // The scenes below mount without naming a style. This opens the same scene in another one.
+  if(style)await p.addInitScript(style => {
+    let real;
+    Object.defineProperty(window,'GlassomUI',{configurable:true,get:()=>real,
+      set(kit){real={...kit,mount:(root,options)=>kit.mount(root,{style,...options})}}});
+  },style);
+  if(style==='dew'){
+    const add=p.addStyleTag.bind(p);
+    p.addStyleTag=async options=>{await add(options);if(options.path===asset('glassomui.css'))await add({path:asset('glassomui-dew.css')})};
+  }
   await p.addInitScript(mode => {
     window.addEventListener('xg-error', e => { throw e.detail; }, true);
     if (!mode) return;
@@ -198,8 +208,8 @@ async function optics(mode) {
 }
 
 // Use the renderer's output, not the displacement formula, as the oracle for incremental updates.
-async function incremental(mode) {
-  const p=await page(680,440,mode);
+async function incremental(mode,style) {
+  const p=await page(680,440,mode,style);
   await p.goto('about:blank');
   await p.addStyleTag({path:asset('glassomui.css')});
   await p.addScriptTag({path:asset('glassomui.js')});
@@ -253,7 +263,7 @@ async function incremental(mode) {
   });
   assert(result.worst<=1,JSON.stringify(result));
   assert(result.changed && result.stable && !result.restores && !result.surfaces,JSON.stringify(result));
-  console.log('Incremental updates',mode||'default',result);
+  console.log('Incremental updates',style||mode||'default',result);
   await p.close();
 }
 
@@ -514,8 +524,8 @@ async function compare([before,after,area]) {
 }
 
 // The library decides by itself when to draw. After every change its picture must match a forced redraw.
-async function redraws() {
-  const p=await page(560,470);
+async function redraws(style) {
+  const p=await page(560,470,'',style);
   await p.goto('about:blank');
   await p.addStyleTag({path:asset('glassomui.css')});
   await p.addStyleTag({content:`body{margin:0}main{position:relative;width:560px;height:470px;overflow:hidden}
@@ -542,6 +552,8 @@ async function redraws() {
       await frame();await frame();
       await Promise.allSettled(document.getAnimations().map(a=>a.finished));
       await new Promise(done=>setTimeout(done,200));await frame();await frame();
+      // A raised knob of Dew sinks back after it has arrived.
+      for(let calm=0;ui.style==='dew'&&calm<6;){const drawn=draws;await frame();calm=drawn===draws&&!document.getAnimations().some(a=>a.playState==='running')?calm+1:0}
     };
     // Count drawn frames through WebGL itself.
     window.draws=0;
@@ -600,6 +612,7 @@ async function redraws() {
     assert(forced.worst<=2,`${name} left a stale picture ${JSON.stringify(forced)}`);
     assert(visible.count>40,name+' did not change the picture');
   }
+  if(style){console.log('Redraws',style,JSON.stringify(seen));await p.close();return}
   // The library draws the bar of a slider itself. It must take the colour that the app sets while it runs.
   const bar=await p.evaluate(async()=>{
     ui.update({opacity:60});await settle();
@@ -782,8 +795,8 @@ async function gaps(deviceScaleFactor) {
 }
 
 // A new theme spreads from the click over the old scene. The picture must be right in the middle, at the end and without WebGL errors.
-async function ripple() {
-  const p=await page(420,640),warnings=[];
+async function ripple(style) {
+  const p=await page(420,640,'',style),warnings=[];
   p.on('console',m=>{if(/INVALID_/.test(m.text()))warnings.push(m.text())});
   await p.goto('about:blank');
   await p.addStyleTag({path:asset('glassomui.css')});
@@ -821,7 +834,9 @@ async function ripple() {
     });
     button.ariaChecked='true';ui.transition({theme:'light'},button);
     undo.forEach(restore=>restore());
-    clock+=150;await wait();await Promise.allSettled(document.getAnimations().map(a=>a.finished));await wait();
+    clock+=150;await wait();
+    // A raised knob comes down after it has arrived. That is another animation.
+    for(let n=0;n<40&&document.getAnimations().length;n++){await Promise.allSettled(document.getAnimations().map(a=>a.finished));await wait()}
     return late;
   });
   // The knob has moved while the scene spreads. Its lens must have moved as well.
@@ -830,7 +845,7 @@ async function ripple() {
   await p.evaluate(async()=>{clock+=2000;await wait()});
   const end=await shot(),rest=await p.evaluate(compare,[end,await forced()]),now=await pixel(end,400,620);
   const left=await p.evaluate(()=>document.querySelectorAll('.xg-previous').length);
-  console.log('Ripple',JSON.stringify({late,old,near,far,now,still,rest,left}));
+  console.log('Ripple',style||'',JSON.stringify({late,old,near,far,now,still,rest,left}));
   const close=(a,b,tolerance=8)=>a.every((v,i)=>Math.abs(v-b[i])<=tolerance);
   assert.deepEqual(warnings,[],'The transition must not cause WebGL errors');
   assert.equal(late,0,'A theme click must not read the layout after it has changed the theme');
@@ -879,8 +894,8 @@ async function frosted() {
 
 // A script may let the whole app slide or turn in. While its root is transformed, a fixed canvas has another origin
 // and the parts of a slider have other sizes.
-async function entrance(local) {
-  const p=await page(420,360);
+async function entrance(local,style) {
+  const p=await page(420,360,'',style);
   await p.goto('about:blank');
   await p.addStyleTag({path:asset('glassomui.css')});
   await p.addScriptTag({path:asset('glassomui.js')});
@@ -930,6 +945,169 @@ async function recovery() {
   });
   assert.deepEqual(states,['lens','style'],'An app must be able to answer xg-error');
   await p.close();
+}
+
+// Dew reads the scene with one formula: flat in the middle, folded within H of the edge. Decode it from the picture itself.
+async function dewOptics() {
+  const p=await page(680,380,'','dew');
+  await p.goto('about:blank');
+  await p.addStyleTag({path:asset('glassomui.css')});
+  await p.addScriptTag({path:asset('glassomui.js')});
+  const data=await p.evaluate(()=>{
+    document.body.style.margin=0;
+    const root=document.createElement('main');root.style.cssText='width:390px;height:210px;position:relative';document.body.append(root);
+    root.innerHTML='<div data-xg-pane="pill" style="position:absolute;left:16px;top:50px;width:358px;height:100px"></div>';
+    const ramp=vertical=>(g,w,h)=>{const c=vertical?g.createLinearGradient(0,0,0,h):g.createLinearGradient(0,0,w,0);c.addColorStop(0,'#000');c.addColorStop(1,'#fff');g.fillStyle=c;g.fillRect(0,0,w,h)};
+    const ui=GlassomUI.mount(root,{local:true,theme:'dark',opacity:0,background:ramp(true)});
+    if(ui.engine!=='webgl2'){const style=ui.style;ui.destroy();return {engine:'skipped',style}}
+    const copy=document.createElement('canvas');copy.width=390;copy.height=210;const c=copy.getContext('2d',{willReadFrequently:true});
+    const take=patch=>{ui.update(patch);ui.render();c.drawImage(root.querySelector('.xg-surface'),0,0);return c.getImageData(0,0,390,210).data};
+    const bend=d=>60*(1-Math.sqrt(1-Math.max(0,1-d/20)**2));
+    // Clear glass maps a grey l to .1255+.957*l. Undo that to learn which row or column each pixel shows.
+    const rows=take({background:ramp(true)}),columns=take({background:ramp(false)}),errors=[];
+    const from=(bytes,x,y,size)=>(bytes[(y*390+x)*4]/255-.1255)/.957*size-.5;
+    for(let d=8.5;d<48;d+=1.5){
+      const at=Math.floor(d);
+      errors.push(['top',d,from(rows,195,50+at,210)-(50+at+bend(at+.5))],['bottom',d,from(rows,195,149-at,210)-(149-at-bend(at+.5))],
+        ['left',d,from(columns,16+at,100,390)-(16+at+bend(at+.5))]);
+    }
+    const worst=errors.reduce((a,b)=>Math.abs(b[2])>Math.abs(a[2])?b:a);
+    // Grey stays grey at every strength. The only light is a line at the top and the bottom.
+    const grey=(g,w,h)=>{g.fillStyle='#666';g.fillRect(0,0,w,h)};
+    let tinge=0;const middle=[],line=[];
+    for(const theme of ['dark','light'])for(const opacity of [0,25,50]){
+      const bytes=take({background:grey,theme,opacity}),at=(x,y)=>bytes[(y*390+x)*4];
+      for(let i=0;i<bytes.length;i+=4)tinge=Math.max(tinge,Math.max(bytes[i],bytes[i+1],bytes[i+2])-Math.min(bytes[i],bytes[i+1],bytes[i+2]));
+      middle.push(at(195,100));line.push(at(195,50)-at(195,100),at(195,149)-at(195,100),at(16,100)-at(30,100));
+    }
+    const full=take({opacity:100,theme:'dark'}),cover=[...full.slice((100*390+195)*4,(100*390+195)*4+3)];
+    ui.destroy();
+    return {engine:'webgl2',worst,tinge,middle,line,cover};
+  });
+  console.log('Dew',JSON.stringify(data));
+  if(data.engine==='webgl2'){
+    assert(Math.abs(data.worst[2])<=1.6,'Dew must read the scene where its formula says '+data.worst);
+    assert(data.tinge<=1,'A flat gray background must stay neutral '+data.tinge);
+    assert(data.line.every((v,i)=>i%3===2?v<=0:v>8),'Light must come from above and below only '+data.line);
+    assert(data.cover.every((v,i)=>Math.abs(v-[27,28,32][i])<=1),'Full opacity must hide the scene '+data.cover);
+  }else assert.equal(data.style,'prism');
+  await p.close();
+}
+
+// Changing the style of a running app must end in the same picture, and leave the same nodes, as starting with it.
+async function styles() {
+  const p=await page(520,420);
+  await p.goto('about:blank');
+  for(const name of ['glassomui-tokens','glassomui','glassomui-kit','glassomui-dew'])await p.addStyleTag({path:asset(name+'.css')});
+  await p.addScriptTag({path:asset('glassomui.js')});
+  const engine=await p.evaluate(()=>{
+    document.body.style.margin=0;
+    window.open=options=>{
+      document.querySelector('main')?.remove();
+      const root=document.createElement('main');root.style.cssText='position:relative;width:520px;height:420px;overflow:hidden';document.body.append(root);
+      root.innerHTML=`<section data-xg-pane class="xg-card" style="position:absolute;left:20px;top:20px;width:300px;height:220px"><button data-xg-switch role="switch" aria-checked="true" aria-label="S"></button>
+        <div data-xg-opacity style="width:220px"><input type="range" min="0" max="100" aria-label="O"></div><output data-xg-output></output>
+        <div data-xg-tabs style="display:flex;width:240px;height:50px"><button aria-pressed="false" style="flex:1">A</button><button aria-pressed="true" style="flex:1">B</button></div></section>
+        <i id="under" style="position:absolute;left:60px;top:320px;width:60px;height:60px;background:#fff"></i>
+        <nav data-xg-float="pill" data-xg-tabs class="xg-nav xg-nav--inline" style="position:absolute;left:20px;top:320px;width:300px"><button aria-current="page" style="flex:1">C</button><button style="flex:1">D</button></nav>
+        <aside data-xg-float data-xg-layer="frosted" style="position:absolute;left:350px;top:20px;width:140px;height:160px;border-radius:24px">Top</aside>`;
+      window.ui=GlassomUI.mount(root,{local:true,theme:'dark',opacity:30,background:(c,w,h)=>{c.fillStyle='#24486e';c.fillRect(0,0,w,h);c.fillStyle='#e8c070';for(let x=0;x<w;x+=26)c.fillRect(x,0,9,h)},...options});
+      return ui.engine;
+    };
+    window.rest=async()=>{
+      const frame=()=>new Promise(done=>requestAnimationFrame(done));
+      for(let calm=0;calm<30;){await frame();calm=document.getAnimations().some(a=>a.playState==='running')||document.querySelector('.xg-previous,[data-xg-lifted]')?0:calm+1}
+    };
+    window.nodes=()=>[...document.querySelectorAll('main *,svg')].map(el=>el.tagName+'.'+(el.getAttribute('class')??'')).sort().join();
+    return open({});
+  });
+  if(engine!=='webgl2'){await p.close();return}
+  const session=await p.context().newCDPSession(p),shot=async()=>(await session.send('Page.captureScreenshot',{format:'png'})).data;
+  const seen={};
+  for(const theme of ['dark','light'])for(const style of ['prism','dew']){
+    await p.evaluate(async options=>{open(options);await rest()},{style,theme});
+    seen[style+theme]={picture:await shot(),nodes:await p.evaluate(()=>nodes()),root:await p.evaluate(()=>[ui.style,document.querySelector('main').dataset.xgStyle].join())};
+    assert.equal(seen[style+theme].root,style+','+style);
+  }
+  assert((await p.evaluate(compare,[seen.prismdark.picture,seen.dewdark.picture])).count>2000,'The two styles must look different');
+  const results=[];
+  for(const [theme,from,to,how] of [['dark','prism','dew','update'],['dark','dew','prism','transition'],['light','prism','dew','transition'],['light','dew','prism','update']]){
+    await p.evaluate(async({theme,from,to,how})=>{open({style:from,theme});await rest();ui[how]({style:to,opacity:30});await rest()},{theme,from,to,how});
+    const same=await p.evaluate(compare,[seen[to+theme].picture,await shot()]);
+    results.push([theme,from,to,how,same.worst]);
+    assert(same.worst<=2,'A changed style must match a fresh start '+JSON.stringify(results.at(-1)));
+    assert.equal(await p.evaluate(()=>nodes()),seen[to+theme].nodes,'A changed style must leave no nodes of the old one');
+  }
+  // Every style keeps the opacity it was left with. The slider follows before the call returns.
+  const kept=await p.evaluate(()=>{
+    open({opacity:22});const list=[],input=document.querySelector('input'),read=()=>list.push([ui.style,ui.opacity,input.valueAsNumber].join());
+    ui.update({style:'dew'});read();input.value=35;input.dispatchEvent(new Event('input',{bubbles:true}));
+    ui.update({style:'prism'});read();ui.update({style:'dew'});read();ui.update({style:'prism',opacity:64});read();
+    try{ui.update({style:'nope'})}catch(error){list.push(error.name)}
+    read();return list;
+  });
+  assert.deepEqual(kept,['dew,50,50','prism,22,22','dew,35,35','prism,64,64','TypeError','prism,64,64'],'Each style keeps its own opacity');
+  // The knob of Dew rises while it moves. It must come down again, and then the page asks for no more frames.
+  const risen=await p.evaluate(async()=>{
+    open({style:'dew'});await rest();
+    const button=document.querySelector('[data-xg-switch]'),real=requestAnimationFrame,frame=()=>new Promise(done=>real(done)),seen=[];
+    for(const [name,change] of [['.xg-knob',()=>{button.ariaChecked='false'}],['.xg-knob',()=>{button.ariaChecked='true'}],
+      // A window that is being resized moves the thumb for a while. No event says when it ends.
+      ['.xg-thumb',async()=>{for(let v=0;v<40;v++){document.querySelector('[data-xg-opacity]').style.width=180+2*v+'px';await frame()}}]]){
+      const knob=document.querySelector(name);let up=0,asked=0;
+      change();
+      for(const end=performance.now()+1500;performance.now()<end;up+=knob.hasAttribute('data-xg-lifted'))await frame();
+      window.requestAnimationFrame=fn=>{asked++;return real(fn)};
+      await new Promise(done=>setTimeout(done,300));window.requestAnimationFrame=real;
+      seen.push([up>3,knob.hasAttribute('data-xg-lifted'),asked]);
+    }
+    return seen;
+  });
+  assert.deepEqual(risen,Array(3).fill([true,false,0]),'A raised knob must come to rest');
+  // What scrolls below a bar of Dew shines through it. Its canvas could not read that.
+  const bar=await p.evaluate(async()=>{open({style:'dew'});await rest();return [getComputedStyle(document.querySelector('.xg-panel[data-xg-live]')).backdropFilter,!!document.querySelector('nav .xg-wash'),!!document.querySelector('aside .xg-wash')]});
+  const covered=await shot();
+  await p.evaluate(async()=>{document.querySelector('#under').style.left='210px';await rest()});
+  const through=await p.evaluate(compare,[covered,await shot()]);
+  assert(/url\(/.test(bar[0]) && !bar[1] && bar[2],'Only bars above scrolling content use a filter '+bar);
+  assert(through.count>600,'Content must shine through a bar of Dew '+JSON.stringify(through));
+  // Without backdrop filters the bar falls back to a canvas of its own.
+  const plain=await p.evaluate(async()=>{const real=CSS.supports;CSS.supports=(...a)=>/backdrop-filter:\s*blur/.test(a.join(':'))?false:real.apply(CSS,a);open({style:'dew'});await rest();CSS.supports=real;return !!document.querySelector('nav .xg-wash[data-xg-painted]')});
+  assert(plain,'A bar needs a canvas when the browser cannot filter what is behind it');
+  // Two roots may use different styles at the same time.
+  const pair=await p.evaluate(async()=>{
+    const main=document.querySelector('main'),other=document.createElement('section');other.style.cssText='position:relative;width:200px;height:80px';
+    other.innerHTML='<button data-xg-switch role="switch" aria-checked="true" aria-label="S"></button>';main.after(other);
+    const second=GlassomUI.mount(other,{local:true,theme:'dark'}),width=el=>el.querySelector('.xg-knob').offsetWidth,sizes=[width(main),width(other)];
+    second.destroy();other.remove();ui.destroy();
+    return [...sizes,main.getAttributeNames().join(),document.querySelectorAll('svg filter,[data-xg-own],.xg-surface').length];
+  });
+  assert.deepEqual(pair,[37,29,'style',0],'Styles belong to their root and leave nothing behind');
+  console.log('Styles',JSON.stringify(results),JSON.stringify(through));
+  await p.close();
+  const cpu=await page(300,200,'cpu','dew');
+  await cpu.goto('about:blank');await cpu.addStyleTag({path:asset('glassomui.css')});await cpu.addScriptTag({path:asset('glassomui.js')});
+  assert.deepEqual(await cpu.evaluate(()=>{const root=document.createElement('main');root.style.cssText='width:200px;height:100px';document.body.append(root);const ui=GlassomUI.mount(root,{local:true});return [ui.engine,ui.style,root.dataset.xgStyle]}),
+    ['canvas2d','prism','prism'],'Without WebGL 2 the library draws Prism');
+  await cpu.close();
+  // A device that cannot build the shaders of Dew keeps drawing Prism, also when the style changes later.
+  const weak=await page(300,200);
+  await weak.goto('about:blank');await weak.addStyleTag({path:asset('glassomui.css')});await weak.addScriptTag({path:asset('glassomui.js')});
+  const fallen=await weak.evaluate(()=>{
+    const proto=WebGL2RenderingContext.prototype,real=proto.shaderSource;
+    proto.shaderSource=function(shader,text){return real.call(this,shader,/glassTone/.test(text)?'broken':text)};
+    const seen=[];
+    for(const options of [{},{style:'dew'}]){
+      const root=document.createElement('main');root.style.cssText='position:relative;width:200px;height:100px';root.innerHTML='<section data-xg-pane style="height:60px"></section>';document.body.append(root);
+      const ui=GlassomUI.mount(root,{local:true,...options});ui.update({style:'dew'});ui.render();ui.update({theme:'light'});ui.render();
+      seen.push([ui.engine,ui.style,root.dataset.xgRender].join());ui.destroy();root.remove();
+    }
+    proto.shaderSource=real;return seen;
+  });
+  assert.deepEqual(fallen,Array(2).fill('webgl2,prism,lens'),'A device that cannot build Dew must keep Prism');
+  await weak.waitForTimeout(50);
+  assert.equal(errors.splice(0).length,2,'Every root must report once that it could not build Dew');
+  await weak.close();
 }
 
 async function trackProfile(input) {
@@ -996,7 +1174,7 @@ async function resting(p, name) {
   });
   assert.deepEqual(idle,{hidden:0,requested:0},'A still page kept drawing: '+name+' '+JSON.stringify(idle));
 }
-async function demoFlow(width,height,mode='') {
+async function demoFlow(width,height,mode='',style='') {
   const p=await page(width,height,mode);
   // Load the exact document in memory, even when the browser has a private temp folder.
   await p.goto('about:blank');
@@ -1042,6 +1220,15 @@ async function demoFlow(width,height,mode='') {
     assert.equal(await p.evaluate(()=>window.sceneReads),reads,'Returning to a cached theme resampled the image');
     await p.evaluate(()=>window.releaseReadCounter());
   }
+  const choose=async()=>{
+    if(!style)return;
+    await click('#settings');await click(`[data-style=${style}]`);
+    assert.equal(await q('#app').getAttribute('data-xg-style'),style);
+    assert.equal(await q(`[data-style=${style}]`).getAttribute('aria-pressed'),'true');
+    await p.waitForFunction(()=>!document.querySelector('.xg-previous'));
+    await fit(p,'settings in '+style);await click('#close');
+  };
+  await choose();
   await click('[data-device=desk]');
   assert.equal(await q('[data-device=desk]').getAttribute('aria-pressed'),'true');
   await click('#detail');
@@ -1067,14 +1254,19 @@ async function demoFlow(width,height,mode='') {
   assert.equal(await q('#app').getAttribute('data-xg-motion'),'off');
   await click('#reset');
   assert.equal(await q('#glass').inputValue(),'50');
+  assert.equal(await q('#app').getAttribute('data-xg-style'),'prism');
+  await choose();
   await click('#photo');await fit(p,'photos');
   await click('[data-scene=alpine]');
   await click('#photo');await click('#gallery');
   await fit(p,'landscape');
   assert.equal(await q('#location').textContent(),'설산');
   await q('#poster-haze').focus();
-  const profile=await q('#poster-haze').evaluate(trackProfile);
-  assert(profile.ok,'Knob seam '+JSON.stringify(profile));
+  // Prism bends the bar below its knob. The knob of Dew is opaque at rest.
+  if(!style){
+    const profile=await q('#poster-haze').evaluate(trackProfile);
+    assert(profile.ok,'Knob seam '+JSON.stringify(profile));
+  }
   // Drag the actual control. The opaque toolbar must stay stable while the glass changes.
   const track=q('.poster-tools .xg-line'), line=await track.boundingBox();
   const x=value=>line.x+line.width*value/100, y=line.y+line.height/2;
@@ -1093,7 +1285,7 @@ async function demoFlow(width,height,mode='') {
     assert.deepEqual(await palette(),startColors,'Stable controls while changing opacity');
     assert.equal(await ink(),startInk,'Glass text changed color while dragging');
     // A seam measurement needs a straight segment outside the left side of the thumb.
-    if(line.width*actual/100>34){
+    if(!style&&line.width*actual/100>34){
       const moved=await q('#poster-haze').evaluate(trackProfile);
       assert(moved.ok,'Moving knob seam at '+actual+'% '+JSON.stringify(moved));
     }
@@ -1109,7 +1301,7 @@ async function demoFlow(width,height,mode='') {
   await p.keyboard.press('Escape');
   assert(!await q('#poster').isVisible());
   await click('[data-go=today]');await fit(p,'tasks');
-  await p.waitForTimeout(200);await resting(p,'after closing the dialogs and leaving the home page');
+  await p.waitForTimeout(style?650:200);await resting(p,'after closing the dialogs and leaving the home page');
   await q('#add input').fill('추가한 할 일');
   await q('#add input').press('Enter');
   await q('#tasks input').last().check();
@@ -1127,8 +1319,12 @@ async function demoFlow(width,height,mode='') {
   await click('#theme');await click('#theme');await click('#theme');
   assert.equal(await q('#app').getAttribute('data-xg-theme'),'light');
   await click('[data-go=lens]');await click('[data-pattern=grid]');
-  await click('#spectrum');
-  assert.equal(await q('#app').getAttribute('data-xg-contrast'),'more');
+  // Dew has no dispersion to compare.
+  assert.equal(await q('#spectrum').isVisible(),!style);
+  if(!style){
+    await click('#spectrum');
+    assert.equal(await q('#app').getAttribute('data-xg-contrast'),'more');
+  }
   await fit(p,'optics lab');
   await q('#pan').press('Home');await click('#play');
   await p.waitForFunction(()=>document.querySelector('#pan').valueAsNumber>0);
@@ -1146,7 +1342,7 @@ async function demoFlow(width,height,mode='') {
   assert(await q('#glass').isDisabled(),'Host disabled state must survive system changes');
   assert(await q('#haze').isEnabled(),'Release temporary accessibility lock');
   await p.waitForFunction(()=>!document.querySelector('.xg-previous'));
-  console.log('Demo',width,height,await q('#app').getAttribute('data-xg-engine'));
+  console.log('Demo',width,height,await q('#app').getAttribute('data-xg-engine'),await q('#app').getAttribute('data-xg-style'));
   await p.close();
 }
 
@@ -1172,6 +1368,10 @@ try {
   await demoFlow(393,844,'cpu');
   await demoFlow(1440,900);
   await demoFlow(393,844,'solid');
+  await dewOptics();await styles();
+  await incremental('','dew');await ripple('dew');await entrance(false,'dew');await entrance(true,'dew');
+  await redraws('dew');
+  await demoFlow(393,844,'','dew');
   assert.deepEqual(errors,[]);
   console.log('OK. Geometry, dispersion, controls, accessibility, fallback and cleanup.');
 } finally {

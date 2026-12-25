@@ -74,7 +74,8 @@ function notify(message){
   clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>notice.hidden=true,3000);
 }
 function syncPreferences(from){
-  const gray=route==='lens'&&$('#spectrum').getAttribute('aria-checked')==='false';
+  // Dew에는 색 분산이 없다.
+  const gray=route==='lens'&&glass.style==='prism'&&$('#spectrum').getAttribute('aria-checked')==='false';
   const options=posterOpen()?{theme:'dark',contrast,motion,background:picture}:
     {theme,contrast:contrast||gray,motion,background:selectedScene()};
   if(from instanceof Element)glass.transition(options,from);
@@ -90,8 +91,20 @@ function syncPreferences(from){
   $('#motion').disabled=reduced.matches;
   toggle($('#motion'),glass.motion);orient();
   $('#photo').hidden=route==='lens';
-  syncThemeButton();
+  syncThemeButton();syncStyle();
 }
+// WebGL 2가 없는 브라우저는 Prism으로만 그린다.
+function syncStyle(){
+  for(const button of all('[data-style]')){
+    attr(button,'aria-pressed',button.dataset.style===glass.style);
+    button.disabled=button.dataset.style==='dew'&&glass.engine!=='webgl2';
+  }
+  $('#spectrum').closest('.row').hidden=glass.style==='dew';
+}
+all('[data-style]').forEach(button=>button.onclick=()=>{
+  if(button.dataset.style===glass.style)return;
+  glass.transition({style:button.dataset.style},button);syncPreferences();
+});
 function syncThemeButton(){
   icon($('#theme'),theme==='dark'?'sun':'moon');
   attr($('#theme'),'aria-label',theme==='dark'?'밝은 화면으로 전환':'어두운 화면으로 전환');
@@ -185,7 +198,7 @@ $('#upload').onchange=async event=>{
 };
 $('#reset').onclick=()=>{
   theme='dark';contrast=false;motion=true;personal=null;
-  toggle($('#spectrum'),true);glass.update({opacity:50});changeBackground(scenes.has('skyline')?'skyline':'graphite');
+  toggle($('#spectrum'),true);glass.update({style:'prism',opacity:50});changeBackground(scenes.has('skyline')?'skyline':'graphite');
 };
 const setPower=(b,on)=>{
   attr(b,'aria-pressed',on);b.querySelector('small').textContent=on?'켜짐':'꺼짐';

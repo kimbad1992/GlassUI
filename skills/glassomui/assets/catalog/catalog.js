@@ -83,6 +83,15 @@
     };
   });
 
+  // Glass style. Without WebGL 2 the library keeps drawing Prism.
+  all('[data-style]').forEach(btn => {
+    btn.disabled = btn.dataset.style === 'dew' && ui.engine !== 'webgl2';
+    btn.onclick = e => {
+      ui.transition({style: btn.dataset.style}, e.currentTarget);
+      all('[data-style]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.style === ui.style)));
+    };
+  });
+
   // Brand accent slot preview (official 3-slot customization only)
   const brands = {
     blue: null,

@@ -22,6 +22,19 @@
 - **틴트 리퀴드 글래스 CTA & Prism 활성 탭:** `GlassomButtonVariant.Primary`, 선택된 `GlassomChoicePill`, `.xg-btn--primary`는 광학 틴트 리퀴드 글래스로, 하단 도크 활성 탭(`GlassomPillNav` / `GlassomSegment`)은 Prism `Role.SELECTION` 크리스털 렌즈로 통일했습니다.
 - **전 플랫폼 공식 키트 & 자동 검증 게이트:** 웹 1-Link 키트(`glassomui-all.css` · `glassomui.js` · `glassomui-icons.svg` · Tailwind 프리셋), Android(`GlassomComposeKit.kt` · `GlassomScene.java` · `GlassOptics.java` · `GlassomTokens.java`), Apple(`GlassomSwiftUIKit.swift` · `GlassomUI.swift` · `GlassomUI.metal` · `GlassomTokens.swift`), 독립 GLSL(`glass.frag`)이 `tokens.json` 하나로 동기화되며, `check-ui.mjs` · `check-native.mjs`가 가짜 그라데이션·불투명 흰 시트·흰 테두리 링·44dp 미만 작은 칩을 자동 차단합니다.
 
+## 두 가지 유리 스타일: Prism과 Dew
+
+![같은 화면을 어두운 도시와 밝은 숲길 위에서 Prism과 Dew로 그린 네 장](skills/glassomui/references/images/styles.webp)
+
+같은 HTML을 두 가지 유리로 그립니다. 기본값은 지금까지의 **Prism**이며, 스타일을 정하지 않은 앱의 화면은 달라지지 않습니다. **Dew**는 가운데를 평평하게 두고 가장자리에서만 배경을 접습니다. 배경을 크게 흐려 글자가 잘 읽히고 색 번짐이 없습니다.
+
+```js
+const ui = GlassomUI.mount(root, {style: 'dew'});
+ui.transition({style: 'prism'}, button);
+```
+
+앱 예제의 **화면 설정 → 유리 스타일**에서 바꿔 볼 수 있습니다. Dew는 웹의 WebGL 2에서만 그리고, 쓸 수 없는 브라우저에서는 Prism으로 그립니다. [차이와 고르는 법](skills/glassomui/references/web.md#유리-스타일-고르기-prism--dew) · [광학 규격](skills/glassomui/references/optics.md#dew-가장자리에서만-접는-유리)
+
 ## 3.2 Hybrid Optics · 풀바디 4도형 굴절과 TIR 테두리 광도파관
 
 [렌즈 비교 열기](https://github.com/kimbad1992/GlassomUI/releases/latest/download/GlassomUI-Prism.html) · [광학 설계](skills/glassomui/references/optics.md)

@@ -20,6 +20,7 @@ function options(current, patch) {
   if (!Number.isFinite(cfg.opacity)) throw new TypeError('opacity must be a number from 0 to 100');
   cfg.opacity = clamp(Math.round(cfg.opacity),0,100);
   if (!['auto','light','dark'].includes(cfg.theme)) throw new TypeError('theme must be auto, light or dark');
+  if (!['prism','dew'].includes(cfg.style)) throw new TypeError('style must be prism or dew');
   const source=cfg.background;
   if (isPhoto(source)) {
     if (!(source.naturalWidth ?? source.width) || !(source.naturalHeight ?? source.height))
@@ -40,7 +41,7 @@ function mount(root, config={}) {
   if (!(root instanceof HTMLElement) || !root.isConnected) throw new Error('Supply a connected element');
   if (instances.has(root) || root.closest('[data-xg-root]') || root.querySelector('[data-xg-root]'))
     throw new Error('Use separate roots, or update the existing GlassomUI instance');
-  let state=options({opacity:50,theme:'auto',background:'azure',motion:true,contrast:false},config);
+  let state=options({style:'prism',opacity:50,theme:'auto',background:'azure',motion:true,contrast:false},config);
   const controller=new AbortController(), {signal}=controller;
   const listen=(el,name,fn,opts={})=>el.addEventListener(name,fn,{...opts,signal});
   const scheme=matchMedia('(prefers-color-scheme: light)');
@@ -59,6 +60,10 @@ function mount(root, config={}) {
   };
   const assign=(node,name,value)=>{if(node.getAttribute(name)!==value)node.setAttribute(name,value)};
   let revision=0, dead=false, scheduled=0, layoutNeeded=true;
+  // 지금 Dew로 그리는가. WebGL 2가 없거나 Dew의 셰이더를 만들지 못하는 기기에서는 Dew를 골라도 Prism으로 그린다.
+  let dew=state.style==='dew';
+  // 같은 숫자라도 두 스타일의 진하기가 다르다. 떠난 스타일의 불투명도를 적어 두었다가 돌아오면 되살린다.
+  const opacities={prism:50,dew:50};
   const items=new Map();
 
   // 작은 SVG와 캔버스에는 좌표만 보관한다. 실제 재질은 프레임마다 그 좌표에서 읽는다.
@@ -73,6 +78,8 @@ function mount(root, config={}) {
   // 맑은 구간은 원본을 그대로 두고, 25%부터 보정량의 기울기를 줄여
   // 100%에서도 먹색으로 닫히지 않게 한다. 두 구간은 값과 기울기가 이어진다.
   function shadeAlpha(light, veil, contrast) {
+    // Dew는 유리의 톤이 글자 뒤의 명암까지 맡는다. CSS 배경으로 덧칠하지 않는다.
+    if (dew) return 0;
     if (light) return contrast ? .11 : 0;
     const shade = .96 * Math.max(0, veil - .035) - .40 * Math.max(0, veil - .25) ** 2;
     return shade + (contrast ? .14 : 0);
@@ -427,6 +434,41 @@ function mount(root, config={}) {
       distortions.delete(ref.key);
     }
   }
+  // Dew의 막대. 유리와 같은 굴절식을 변위 지도로 바꾼 배경 필터다. 밝은 화면과 어두운 화면의 톤만 다르다.
+  // 변위 필터를 배경에 쓰지 못하는 브라우저에서는 CSS가 흐림과 톤만 입힌다.
+  function see(el, w, h, old) {
+    const r = Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, w / 2, h / 2), key = ['live', w, h, r].join('/');
+    if (!native || old?.key === key) return old ?? {key: '', refs: 1};
+    old?.svg?.remove();
+    const side = Math.min(w, h) * .75, reach = Math.min(20, .36 * side), pull = Math.min(60, .65 * side), k = 2;
+    const map = document.createElement('canvas'), W = map.width = Math.round(w * k), H = map.height = Math.round(h * k);
+    const g = map.getContext('2d'), image = g.createImageData(W, H);
+    for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i += 4) {
+      const ax = (x + .5) / k - w / 2, ay = (y + .5) / k - h / 2, qx = Math.abs(ax) - w / 2 + r, qy = Math.abs(ay) - h / 2 + r;
+      const len = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)), d = Math.max(0, r - len - Math.min(Math.max(qx, qy), 0));
+      const t = Math.max(0, 1 - d / reach), f = (1 - Math.sqrt(1 - t * t)) / 2, round = qx > 0 && qy > 0;
+      image.data[i] = Math.round(255 * (.5 - Math.sign(ax) * (round ? qx / len : qx > qy ? 1 : 0) * f));
+      image.data[i + 1] = Math.round(255 * (.5 - Math.sign(ay) * (round ? qy / len : qx > qy ? 0 : 1) * f));
+      image.data[i + 2] = 128;image.data[i + 3] = 255;
+    }
+    g.putImageData(image, 0, 0);
+    const svg = create('svg', {width: 0, height: 0, 'aria-hidden': 'true', 'data-xg-own': '', style: 'position:absolute'}), href = map.toDataURL();
+    // 밝기만 곡선으로 옮기고 색은 남긴다: 결과 = 색 * chroma + (curve(밝기) - 밝기 * chroma). 표에는 음수를 못 적어 .4를 더했다가 뺀다.
+    for (const [name, chroma, curve] of [['night', 1.12, v => .1255 + v - .4 * v * v], ['day', .95, v => .5216 + .47 * v]]) {
+      const id = 'xg-' + name + '-' + (++seen), box = {x: 0, y: 0, width: w, height: h}, table = Array.from({length: 17}, (_, i) => (curve(i / 16) - chroma * i / 16 + .4).toFixed(4)).join(' ');
+      const filter = create('filter', {id, ...box, filterUnits: 'userSpaceOnUse', primitiveUnits: 'userSpaceOnUse', 'color-interpolation-filters': 'sRGB'}), tone = create('feComponentTransfer', {result: 'shift'});
+      for (const c of 'RGB') tone.append(create('feFunc' + c, {type: 'table', tableValues: table}));
+      filter.append(create('feGaussianBlur', {in: 'SourceGraphic', stdDeviation: 10, result: 'far'}), create('feGaussianBlur', {in: 'SourceGraphic', stdDeviation: 1.3, result: 'near'}),
+        create('feComposite', {in: 'far', in2: 'near', operator: 'arithmetic', k2: .72, k3: .28, result: 'scene'}), create('feImage', {href, ...box, preserveAspectRatio: 'none', result: 'map'}),
+        create('feDisplacementMap', {in: 'scene', in2: 'map', scale: 2 * pull, xChannelSelector: 'R', yChannelSelector: 'G', result: 'bent'}),
+        create('feColorMatrix', {values: '.2126 .7152 .0722 0 0 '.repeat(3) + '0 0 0 1 0'}), tone, create('feComposite', {in: 'bent', in2: 'shift', operator: 'arithmetic', k2: chroma, k3: 1, k4: -.4}));
+      svg.append(filter);
+      el.style.setProperty('--xg-live-' + name, 'url(#' + id + ')');
+    }
+    root.append(svg);
+    return {key, refs: 1, svg};
+  }
+  let seen = 0;
   function clearPane(el) {
     el.style.removeProperty('--xg-warp');
     el.querySelector(':scope > .xg-shine')?.remove();
@@ -462,7 +504,11 @@ function mount(root, config={}) {
         return;
       }
       // 떠 있는 판은 광선, 유백색, 반사까지 렌더러가 한 번에 그린다.
-      if (kind && !el.parentElement.parentElement?.closest(paneSelector)) { el.setAttribute('data-xg-optics', ''); return; }
+      if (kind && !el.parentElement.parentElement?.closest(paneSelector)) {
+        el.setAttribute('data-xg-optics', '');
+        if ('xgLive' in el.dataset) ref = see(el, w, h, ref);
+        return;
+      }
       const cap = el.classList.contains('xg-lens');
       const style = getComputedStyle(el);
       const px = corner => parseFloat(corner) * (corner.endsWith('%') ? Math.min(w,h) / 100 : 1);
@@ -718,7 +764,8 @@ function mount(root, config={}) {
     const slider=box.matches('[data-xg-opacity]');
     const drawn=renderer.accelerated;
     // 스위치의 손잡이는 한 가지 색인 캡슐 안에 있다. CSS나 WebGL이 뒤를 굴절시킬 수 있으면 덧그릴 것이 없다.
-    if(!slider&&(native||drawn||!box.matches('[data-xg-switch]')))return;
+    // Dew의 막대는 CSS만으로 그린다.
+    if(dew||!slider&&(native||drawn||!box.matches('[data-xg-switch]')))return;
     const canvas = document.createElement('canvas');
     canvas.className = slider ? 'xg-field xg-curve' : 'xg-field';
     canvas.setAttribute('aria-hidden','true');
@@ -1841,6 +1888,132 @@ function damage(before,after,w,h,sx,sy){
    }
    outCol=vec4(rgb,coverage);
  }`;
+ // ── Dew ──
+ // 가운데는 평평하고 가장자리에서만 배경을 접는 유리. 좌표와 묶어 그리는 방식은 Prism과 같다.
+ const dewTiles=`#version 300 es
+ uniform vec4 area[${TILES}],frame,wide[${TILES/4}];
+ flat out float big;
+ void main(){
+   // 왼쪽, 위, 오른쪽, 아래. 이웃한 조각이 경계의 같은 숫자를 그대로 써야 빈 줄이 생기지 않는다.
+   vec4 side=area[gl_InstanceID];
+   big=wide[gl_InstanceID/4][gl_InstanceID%4];
+   vec2 px=vec2(gl_VertexID%2>0?side.z:side.x,gl_VertexID>1?side.w:side.y);
+   ${project}
+ }`;
+ const dewVert=`#version 300 es
+ flat out vec4 rect;
+ flat out float radius;
+ uniform vec4 area[${PLATES}],frame;
+ uniform vec2 shape[${PLATES}];
+ uniform float pixel;
+ void main(){
+   // 열 꼭짓점으로 바깥 사각형과 안쪽 사각형을 잇는다. 평면이 없는 모양은 안쪽 사각형이 한 줄로 모여 전체를 덮는다.
+   rect=area[gl_InstanceID];radius=shape[gl_InstanceID].x;
+   int i=gl_VertexID,corner=(i/2)%4;
+   vec2 unit=vec2(corner==1 || corner==2 ? 1. : 0.,corner>=2 ? 1. : 0.);
+   vec2 px=rect.xy+unit*rect.zw+(1.-2.*unit)*(i%2==0 ? -max(pixel,.8) : shape[gl_InstanceID].y);
+   ${project}
+ }`;
+ // 유리의 색. iOS 27의 투명한 유리(clear)와 기본 유리(regular)를 재서 얻은 식이다.
+ // near는 거의 흐리지 않은 배경, far는 크게 흐린 배경, big은 유리의 크기에 따라 0~1이다.
+ const dewTone=`
+ uniform float mist,solid,night,grain;
+ uniform vec3 wall;
+ const vec3 LUMA=vec3(.2126,.7152,.0722);
+ vec3 glassTone(vec3 near,vec3 far,float big){
+   vec3 c=mix(near,far,mix(.72,.775,big)*mist);
+   float l=dot(c,LUMA);
+   vec3 hue=c-l;
+   vec3 clear=.1255+.957*(l+1.11*hue);
+   // 배경이 밝을수록, 유리가 클수록 더 눌러 글자가 읽히게 한다.
+   float dark=.1255+l*(mix(1.,.984,big)-mix(.40,.635,big)*l);
+   float lit=mix(.5216+.47*l,.5294+l*(.53-.063*l),big);
+   vec3 regular=night>0. ? dark+mix(1.12,.98,big)*hue : lit+.95*hue;
+   return mix(clamp(mix(clear,regular,mist),0.,1.),wall,solid);
+ }
+ float sizeOf(vec2 box){return smoothstep(60.,106.,min(box.x,box.y));}
+ `;
+ const dewFlat=`#version 300 es
+ precision highp float;
+ uniform vec4 frame;
+ uniform vec3 grid;
+ flat in float big;
+ out vec4 outCol;
+ uniform vec2 size;
+ uniform sampler2D soft,deep,bg;
+ uniform float bare;
+ ${dewTone}
+ void main(){
+   vec2 uv=(frame.xy+vec2(gl_FragCoord.x,grid.z-gl_FragCoord.y)*grid.xy)/size;
+   if(bare>0.){outCol=textureLod(bg,uv,0.);return;}
+   outCol=vec4(glassTone(textureLod(soft,uv,log2(max(1.,5.*big*mist*grain))).rgb,textureLod(deep,uv,0.).rgb,big),1.);
+ }`;
+ const dewFrag=`#version 300 es
+ precision highp float;
+ uniform vec4 frame;
+ uniform vec3 grid;
+ flat in vec4 rect;
+ flat in float radius;
+ out vec4 outCol;
+ uniform vec2 size,open;
+ uniform sampler2D soft,deep;
+ uniform float pixel;
+ ${dewTone}
+ void main(){
+   vec2 px=frame.xy+vec2(gl_FragCoord.x,grid.z-gl_FragCoord.y)*grid.xy;
+   vec2 halfSize=rect.zw*.5,a=px-rect.xy-halfSize;
+   float side=min(rect.z,rect.w);
+   vec2 ext=vec2(0.,(.5*(open.x+open.y))*(radius+110.));
+   a.y+=(open.x-open.y)*ext.y;
+   vec2 q=abs(a)-halfSize-ext+radius,o=max(q,0.);
+   float len=length(o),sd=len+min(max(q.x,q.y),0.)-radius;
+   if(sd>=max(.5*pixel,.8))discard;
+   float d=max(0.,-sd);
+   // 가장자리의 바깥쪽 방향. 모서리에서만 둥글게 돌고 나머지는 가까운 변을 향한다.
+   vec2 n=(q.x>0. && q.y>0. ? o/len : q.x>q.y ? vec2(1.,0.) : vec2(0.,1.))*vec2(a.x<0. ? -1. : 1.,a.y<0. ? -1. : 1.);
+   // 굴절은 가장자리까지의 거리만으로 정해진다. 원의 단면을 따라 안쪽을 끌어와 배경이 접히고 뒤집힌다.
+   float k=side*mix(1.,.75,mist),H=min(20.,.36*k),A=min(60.,.65*k);
+   float t=max(0.,1.-d/H),root=sqrt(max(0.,1.-t*t)),shift=A*(1.-root);
+   vec2 uv=(px-n*shift)/size;
+   // 접히는 자리에서는 배경이 한 방향으로만 촘촘해진다. 그 방향으로만 넓게 읽어 거친 점이 생기지 않게 한다.
+   float squeeze=abs(1.-A/H*t/max(root,.06))*pixel,bow=(len>0. ? abs(1.-shift/max(len,shift+.01)) : 1.)*pixel;
+   // 큰 기본 유리에서는 덜 흐린 층도 조금 흐리다. 5px 넓이로 읽으면 그만큼 부드러워진다.
+   float big=sizeOf(rect.zw),least=5.*big*mist;
+   vec3 near=textureGrad(soft,uv,n*max(squeeze,least)/size,vec2(-n.y,n.x)*max(bow,least)/size).rgb;
+   vec3 c=glassTone(near,textureLod(deep,uv,0.).rgb,big);
+   // 빛은 위아래에서 온다. 가장자리에 가는 줄 하나와 안쪽으로 스러지는 빛을 더한다. 색은 넣지 않는다.
+   float up=n.y*n.y,top=up*up*up*up,edge=.25*max(0.,1.-d/1.3)*(.65*up+.35*top*top)+.1*exp(-d/2.2)*top;
+   c+=edge*mix(1.+1.2*dot(c,LUMA),night>0. ? .55 : .4,mist)*(1.-.7*solid);
+   float cover=1.-smoothstep(-.5*pixel,.5*pixel,sd);
+   // 빛이 없는 좌우에는 유리 바로 바깥에 가는 그늘이 진다.
+   float rim=mix(.78,.95,mist)*(1.-up)*(.9+.5*up)*max(0.,1.-abs(sd-.3)/.45),alpha=cover+(1.-cover)*rim;
+   outCol=vec4(c*cover/max(alpha,.001),alpha);
+ }`;
+ // 누르거나 움직이는 손잡이와 선택 렌즈. 방금 그린 판에서 렌즈 자리만 복사해 판과 같은 식으로 굴절시킨다.
+ const dewBubble=`#version 300 es
+ precision highp float;
+ out vec4 outCol;
+ uniform vec4 frame,rect,from,within,bar;
+ uniform vec3 grid;
+ uniform sampler2D below;
+ uniform float radius,pixel,corner,strength;
+ vec3 read(vec2 p){return textureLod(below,clamp(p*from.xy+from.zw,within.xy,within.zw),0.).rgb;}
+ void main(){
+   vec2 px=frame.xy+vec2(gl_FragCoord.x,grid.z-gl_FragCoord.y)*grid.xy;
+   vec2 halfSize=rect.zw*.5,a=px-rect.xy-halfSize,q=abs(a)-halfSize+radius,o=max(q,0.);
+   float len=length(o),sd=len+min(max(q.x,q.y),0.)-radius;
+   if(sd>=.5*pixel)discard;
+   // 렌즈를 담은 막대의 둥근 끝을 넘어가지 않게 하고, 앱이 흐리게 만든 조작부에서는 같은 만큼 옅게 한다.
+   vec2 over=abs(px-bar.xy)-bar.zw+corner;
+   float coverage=strength*(1.-smoothstep(-.5*pixel,.5*pixel,sd))
+     *clamp(.5-(length(max(over,0.))+min(max(over.x,over.y),0.)-corner)/pixel,0.,1.);
+   float d=max(0.,-sd),side=min(rect.z,rect.w),H=min(20.,.36*side),A=min(60.,.65*side);
+   vec2 n=(q.x>0. && q.y>0. ? o/len : q.x>q.y ? vec2(1.,0.) : vec2(0.,1.))*vec2(a.x<0. ? -1. : 1.,a.y<0. ? -1. : 1.);
+   float t=max(0.,1.-d/H),up=n.y*n.y,top=up*up*up*up;
+   vec3 c=read(px-n*A*(1.-sqrt(max(0.,1.-t*t))))*.957+.06;
+   c+=(.25*max(0.,1.-d/1.3)*(.65*up+.35*top*top)+.1*exp(-d/2.2)*top)*(1.+1.2*dot(c,vec3(.2126,.7152,.0722)));
+   outCol=vec4(min(c,1.),coverage);
+ }`;
  const rippleFrag=`#version 300 es
  precision highp float;
  in vec2 uv;
@@ -1955,8 +2128,9 @@ function damage(before,after,w,h,sx,sy){
    outCol=vec4(sum,1.);
  }`;
  const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255);
+ // LIGHT 자리에 Prism은 가장자리 빛에 쓰는 넓은 흐림을, Dew는 유리 안쪽의 큰 흐림을 담는다.
  const PHOTO=0,SOFT=1,LIGHT=2,RAW=3,MASK=4,SCRATCH=5,INPUT=6,PREV=7,CURR=8,BELOW=9;
- let steps,textures,target,rawKey,lightKey,themeSlots,paper,limits,snapFmt,epoch=0;
+ let steps,equip,refused=false,textures,target,rawKey,lightKey,themeSlots,paper,limits,snapFmt,epoch=0;
  function makeTex(width,height,format=gl.RGB10_A2,levels=1){
    const id=gl.createTexture();
    gl.bindTexture(gl.TEXTURE_2D,id);
@@ -1981,6 +2155,7 @@ function damage(before,after,w,h,sx,sy){
      if(!s)continue;
      if(s.photo&&s.photo!==textures[PHOTO])gl.deleteTexture(s.photo.id);
      if(s.soft&&s.soft!==textures[SOFT])gl.deleteTexture(s.soft.id);
+     if(s.deep&&s.deep!==textures[LIGHT])gl.deleteTexture(s.deep.id);
    }
    themeSlots=[null,null];
  }
@@ -2052,11 +2227,15 @@ function damage(before,after,w,h,sx,sy){
    }
    // Instant dual-theme GPU cache hit for photo scenes: 0 passes on dark/light toggle.
    const cached=photo&&themeSlots[slotIdx];
-   if(cached&&cached.key===slotKey&&(!dispersion||lightKey===rawKey)){
+   if(cached&&cached.key===slotKey&&(dew||!dispersion||lightKey===rawKey)){
      textures[PHOTO]=cached.photo;
      gl.activeTexture(gl.TEXTURE0+PHOTO);gl.bindTexture(gl.TEXTURE_2D,cached.photo.id);
      textures[SOFT]=cached.soft;
      gl.activeTexture(gl.TEXTURE0+SOFT);gl.bindTexture(gl.TEXTURE_2D,cached.soft.id);
+     if(cached.deep){
+       textures[LIGHT]=cached.deep;
+       gl.activeTexture(gl.TEXTURE0+LIGHT);gl.bindTexture(gl.TEXTURE_2D,cached.deep.id);
+     }
      return limit?RAW:photo&&dispersion?LIGHT:SOFT;
    }
    gl.bindFramebuffer(gl.FRAMEBUFFER,target);
@@ -2078,10 +2257,12 @@ function damage(before,after,w,h,sx,sy){
      gl.drawArrays(gl.TRIANGLES,0,3);
    }
    // SOFT uses crisp liquid-glass softening (2.35px); LIGHT uses wide 5.2px + 4 mip levels for smooth rim light wrap.
-   const half=res>1?1:0,sw=Math.ceil(width/(1+half)),sh=Math.ceil(height/(1+half));
-   const mipLevels=Math.min(4,1+Math.floor(Math.log2(Math.max(1,Math.min(sw,sh)))));
-   function blur(from,unit,outTex,radiusPx=2.35){
-     const sigma=radiusPx*sw/w,taps=new Float32Array(24);
+   // Dew의 SOFT는 투명한 유리의 옅은 흐림(1.3px)이다. 접히는 가장자리에서 넓게 읽도록 밉맵을 한 단계 더 둔다.
+   // 안쪽의 큰 흐림(14px)에는 세밀한 것이 남지 않으므로 4px에 한 칸이면 충분하다.
+   const half=res>1?1:0,sw=Math.ceil(width/(1+half)),sh=Math.ceil(height/(1+half)),dw=Math.ceil(w/4),dh=Math.ceil(h/4);
+   const mipLevels=Math.min(dew?5:4,1+Math.floor(Math.log2(Math.max(1,Math.min(sw,sh)))));
+   function blur(from,lod,unit,out,radius){
+     const {width:bw,height:bh,levels}=out,sigma=radius*bw/w,taps=new Float32Array(24);
      const weight=i=>Math.exp(-i*i/(2*sigma*sigma));
      let total=1;
      for(let i=1,n=0;i<=3*sigma&&n<12;i+=2,n++){
@@ -2089,17 +2270,15 @@ function damage(before,after,w,h,sx,sy){
        taps[2*n]=i+weight(i+1)/pair;taps[2*n+1]=pair;total+=2*pair;
      }
      for(let i=1;i<24;i+=2)taps[i]/=total;
-     const line=allocate(SCRATCH,sw,sh,gl.RGB10_A2,1);
-     const out=outTex||allocate(unit,sw,sh,gl.RGB10_A2,mipLevels);
+     const line=allocate(SCRATCH,bw,bh,gl.RGB10_A2,1);
      const along=(x,y)=>step=>{
        gl.uniform2fv(step.taps,taps);gl.uniform1f(step.center,1/total);gl.uniform2f(step.axis,x,y);
      };
-     pass(steps.diffusion,from,line,half,along(1/sw,0));
-     pass(steps.diffusion,SCRATCH,out,0,along(0,1/sh));
+     pass(steps.diffusion,from,line,lod,along(1/bw,0));
+     pass(steps.diffusion,SCRATCH,out,0,along(0,1/bh));
      gl.activeTexture(gl.TEXTURE0+unit);
      gl.bindTexture(gl.TEXTURE_2D,out.id);
-     if(mipLevels>1)gl.generateMipmap(gl.TEXTURE_2D);
-     return out;
+     if(levels>1)gl.generateMipmap(gl.TEXTURE_2D);
    }
    const graded=photo||limit;
    if(graded){
@@ -2110,35 +2289,48 @@ function damage(before,after,w,h,sx,sy){
      gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,mask.id,0);
      gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);
    }
-   let sharp,softOut;
+   let sharp,softOut,deepOut;
    if(photo){
      const prevSlot=themeSlots[slotIdx];
      if(prevSlot?.photo)gl.deleteTexture(prevSlot.photo.id);
      if(prevSlot?.soft)gl.deleteTexture(prevSlot.soft.id);
+     if(prevSlot?.deep)gl.deleteTexture(prevSlot.deep.id);
      gl.activeTexture(gl.TEXTURE0+PHOTO);
      sharp=makeTex(width,height,gl.RGB10_A2,levels);
      gl.activeTexture(gl.TEXTURE0+SOFT);
      softOut=makeTex(sw,sh,gl.RGB10_A2,mipLevels);
-     if(!prewarm){textures[PHOTO]=sharp;textures[SOFT]=softOut;}
-     themeSlots[slotIdx]={key:slotKey,photo:sharp,soft:softOut};
+     if(dew){
+       gl.activeTexture(gl.TEXTURE0+LIGHT);
+       deepOut=makeTex(dw,dh);
+     }
+     if(!prewarm){textures[PHOTO]=sharp;textures[SOFT]=softOut;if(dew)textures[LIGHT]=deepOut;}
+     themeSlots[slotIdx]={key:slotKey,photo:sharp,soft:softOut,deep:deepOut};
    }else{
      sharp=allocate(PHOTO,width,height,gl.RGB10_A2,levels);
+     softOut=allocate(SOFT,sw,sh,gl.RGB10_A2,mipLevels);
+     if(dew)deepOut=allocate(LIGHT,dw,dh);
    }
    pass(steps.grade,RAW,sharp,0);
    gl.activeTexture(gl.TEXTURE0+PHOTO);
    gl.bindTexture(gl.TEXTURE_2D,sharp.id);
    gl.generateMipmap(gl.TEXTURE_2D);
-   // 곡면은 한 방향으로만 압축된다. 압축되지 않은 방향까지 흐려지지 않게 한다.
-   if(limits.wide)gl.texParameterf(gl.TEXTURE_2D,limits.wide.TEXTURE_MAX_ANISOTROPY_EXT,limits.taps);
-   blur(PHOTO,SOFT,softOut,2.35);
-   // Skip re-blurring RAW -> LIGHT on theme toggles when RAW is unchanged.
-   if(photo&&dispersion&&lightKey!==rawKey){
-     blur(RAW,LIGHT,null,5.2);
-     lightKey=rawKey;
+   // 곡면은 한 방향으로만 압축된다. 압축되지 않은 방향까지 흐려지지 않게 한다. 가장자리에서 Prism은 원본을, Dew는 SOFT를 읽는다.
+   const slender=()=>{if(limits.wide)gl.texParameterf(gl.TEXTURE_2D,limits.wide.TEXTURE_MAX_ANISOTROPY_EXT,limits.taps)};
+   if(dew){
+     blur(PHOTO,half,SOFT,softOut,1.3);
+     if(mipLevels>1)slender();
+     blur(PHOTO,Math.log2(Math.max(1,4*res)),LIGHT,deepOut,14);
+   }else{
+     slender();
+     blur(PHOTO,half,SOFT,softOut,2.35);
+     // Skip re-blurring RAW -> LIGHT on theme toggles when RAW is unchanged.
+     if(photo&&dispersion&&lightKey!==rawKey){
+       blur(RAW,half,LIGHT,allocate(LIGHT,sw,sh,gl.RGB10_A2,mipLevels),5.2);
+       lightKey=rawKey;
+     }
    }
-   if(prewarm&&textures[PHOTO]&&textures[SOFT]){
-     gl.activeTexture(gl.TEXTURE0+PHOTO);gl.bindTexture(gl.TEXTURE_2D,textures[PHOTO].id);
-     gl.activeTexture(gl.TEXTURE0+SOFT);gl.bindTexture(gl.TEXTURE_2D,textures[SOFT].id);
+   if(prewarm&&textures[PHOTO]&&textures[SOFT])for(const unit of dew?[PHOTO,SOFT,LIGHT]:[PHOTO,SOFT]){
+     gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,textures[unit].id);
    }
    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
    gl.viewport(0,0,width,height);
@@ -2178,18 +2370,40 @@ function damage(before,after,w,h,sx,sy){
      for(const key of names)uniforms[key]=gl.getUniformLocation(program,key);
      return uniforms;
    }
-   const material=['area','frame','grid','size','photo','soft','frostBoost'];
-   base=link(flat,[...material,'bg','bare','fog','coat'],sh(gl.VERTEX_SHADER,tiles));
-   loc=link(frag,[...material,'shape','pixel','veil','power','environment','restoreLight','tint','open'],sh(gl.VERTEX_SHADER,vert));
-   lens=link(bubble,['rect','frame','grid','pixel','radius','power','knob','from','within','bar','corner','strength','below'],sh(gl.VERTEX_SHADER,quad));
-   gl.uniform1i(lens.below,BELOW);
+   const drop=['rect','frame','grid','pixel','radius','from','within','bar','corner','strength','below'],kits={};
+   const recipes={
+     prism(){
+       const material=['area','frame','grid','size','photo','soft','frostBoost'];
+       return {base:link(flat,[...material,'bg','bare','fog','coat'],sh(gl.VERTEX_SHADER,tiles)),
+         loc:link(frag,[...material,'shape','pixel','veil','power','environment','restoreLight','tint','open'],sh(gl.VERTEX_SHADER,vert)),
+         lens:link(bubble,[...drop,'power','knob'],sh(gl.VERTEX_SHADER,quad))};
+     },
+     dew(){
+       const material=['area','frame','grid','size','soft','deep','mist','solid','night','wall','grain'];
+       return {base:link(dewFlat,[...material,'bg','bare','wide'],sh(gl.VERTEX_SHADER,dewTiles)),
+         loc:link(dewFrag,[...material,'shape','pixel','open'],sh(gl.VERTEX_SHADER,dewVert)),
+         lens:link(dewBubble,drop,sh(gl.VERTEX_SHADER,quad))};
+     }
+   };
+   // 고른 스타일의 셰이더만 컴파일한다. 한 번 만든 것은 되돌아올 때 다시 쓴다.
+   equip=()=>{
+     const name=dew?'dew':'prism',made=kits[name];
+     try{({base,loc,lens}=made||(kits[name]=recipes[name]()))}catch(error){
+       if(!dew)throw error;
+       dew=false;refused=true;reportError(error);
+       return equip();
+     }
+     if(made)return;
+     gl.useProgram(lens.program);gl.uniform1i(lens.below,BELOW);
+     for(const u of [base,loc]){
+       gl.useProgram(u.program);
+       gl.uniform1i(u.soft,SOFT);gl.uniform1i(dew?u.deep:u.photo,dew?LIGHT:PHOTO);
+     }
+   };
+   equip();
    rippleProg=link(rippleFrag,['prevTex','currTex','size','origin','radiusPx','preBlend'],cover);
    gl.useProgram(rippleProg.program);
    gl.uniform1i(rippleProg.prevTex,PREV);gl.uniform1i(rippleProg.currTex,CURR);
-   for(const u of [base,loc]){
-     gl.useProgram(u.program);
-     gl.uniform1i(u.photo,PHOTO);gl.uniform1i(u.soft,SOFT);
-   }
    const wide=gl.getExtension('EXT_texture_filter_anisotropic');
    limits={size:gl.getParameter(gl.MAX_TEXTURE_SIZE),wide,
      taps:wide?Math.min(8,gl.getParameter(wide.MAX_TEXTURE_MAX_ANISOTROPY_EXT)):1};
@@ -2223,23 +2437,30 @@ function damage(before,after,w,h,sx,sy){
  // 평평한 가운데와 휘어진 둘레를 나눠 그린다. 서로 겹치지 않는 판은 한 번의 호출로 묶고, 겹치면 문서의 순서를 지킨다.
  function plates(list,pixel){
    for(let from=0;from<list.length;){
-     const flats=[],areas=[],shapes=[],batch=[];
+     const flats=[],sizes=[],areas=[],shapes=[],batch=[];
      for(let p;(p=list[from])&&batch.length<PLATES&&
        !batch.some(q=>p.x<q.x+q.width&&q.x<p.x+p.width&&p.y<q.y+q.height&&q.y<p.y+p.height);from++){
        const {x,y,width,height,rad,open}=p,short=Math.min(width,height)/2;
-       // 45도 모서리까지 굴절 폭 바깥인 평면만 잘라 낸다. 원형과 캡슐은 전부 곡면이다.
-       const center=flatInset(width,height+(open?(open[0]+open[1])*(rad+110):0),rad)+2*pixel,inset=short>center+1?center:short;
+       // 45도 모서리까지 굴절 폭 바깥인 평면만 잘라 낸다. Prism의 원형과 캡슐은 전부 곡면이다.
+       const reach=Math.min(20,.72*short),center=2*pixel+(dew?Math.max(reach,rad-(rad-reach)*.7071):
+         flatInset(width,height+(open?(open[0]+open[1])*(rad+110):0),rad)),inset=short>center+1?center:short;
        batch.push(p);
        areas.push(x,y,width,height);shapes.push(rad,inset);
        if(inset<short){
          // 곡면이 위에 덮이므로 그 밑으로 조금 넣어 두 셰이더의 반올림이 달라도 틈이 없게 한다.
          const k=inset-1;
          flats.push(x+k,y+k,x+width-k,y+height-k);
+         sizes.push(smooth(clamp((2*short-60)/46,0,1)));
        }
      }
      if(flats.length){
        gl.useProgram(base.program);
        gl.uniform4fv(base.area,flats);
+       // Dew의 색은 유리의 크기에 따라 조금 다르다.
+       if(dew){
+         while(sizes.length%4)sizes.push(0);
+         gl.uniform4fv(base.wide,sizes);
+       }
        gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,flats.length/4);
      }
      gl.useProgram(loc.program);
@@ -2280,7 +2501,7 @@ function damage(before,after,w,h,sx,sy){
    gl.uniform1f(base.bare,0);
  }
  // 장면의 어느 영역을 몇 배로 그리고 무엇을 입힐지 정한다. 세 셰이더는 항상 같은 값을 쓴다.
- function stage(x,y,width,height,pixel,veil,ink,alpha,frost=0){
+ function stage(x,y,width,height,pixel,coat){
    const {width:W,height:H}=surfaceCanvas;
    for(const u of [lens,base,loc]){
      gl.useProgram(u.program);
@@ -2288,11 +2509,27 @@ function damage(before,after,w,h,sx,sy){
      // 같은 화소는 정점과 삼각형 분할에 관계없이 같은 광선을 읽는다.
      gl.uniform3f(u.grid,width/W,height/H,H);
      if(u!==base)gl.uniform1f(u.pixel,pixel);
-     if(u!==lens)gl.uniform1f(u.frostBoost,frost);
    }
+   if(dew)mistOver(coat);else frostOver(coat);
+ }
+ // 가장 위에 뜨는 시트(top)는 아래 유리보다 진하고 더 흐리다.
+ function frostOver({veil,ink,alpha,top}){
+   if(top)veil=Math.min(.86,veil+.22);
+   for(const u of [base,loc]){gl.useProgram(u.program);gl.uniform1f(u.frostBoost,top?.90:0)}
    gl.uniform1f(loc.veil,veil);gl.uniform4f(loc.tint,...ink,alpha);
    gl.useProgram(base.program);gl.uniform1f(base.fog,.56*smooth(clamp((veil-.22)/.78,0,1)));
    gl.uniform4f(base.coat,...[251,251,254].map((c,i)=>c/255*veil*(1-alpha)+ink[i]*alpha),(1-veil)*(1-alpha));
+ }
+ // Dew는 불투명도 하나로 유리를 정한다. 0은 투명한 유리, 50은 기본 유리이고 그 위로는 바탕색으로 덮어 간다.
+ function mistOver({veil,light,top}){
+   const {contrast}=state,mist=top||contrast?1:Math.min(1,2*veil);
+   const solid=Math.max(clamp(2*veil-1,0,1),contrast?.72:top?.3:0);
+   for(const u of [base,loc]){
+     gl.useProgram(u.program);
+     gl.uniform1f(u.mist,mist);gl.uniform1f(u.solid,solid);
+     gl.uniform1f(u.grain,textures[SOFT].width/w);gl.uniform1f(u.night,light?0:1);
+     gl.uniform3f(u.wall,...(light?[.955,.96,.975]:[.105,.11,.125]));
+   }
  }
  // 손잡이와 탭의 렌즈는 이미 그린 판을 다시 읽는다. 여러 개의 자리를 한 번에 복사한 뒤 그린다.
  function refract(list,power,x,y,kx,ky){
@@ -2314,10 +2551,12 @@ function damage(before,after,w,h,sx,sy){
      allocate(BELOW,Math.max(wide,old?.width??0),Math.max(tall,old?.height??0),snapFmt);
      for(const s of spots)gl.copyTexSubImage2D(gl.TEXTURE_2D,0,s.at,0,s.left,H-s.bottom,s.right-s.left,s.bottom-s.top);
      const {width:tw,height:th}=textures[BELOW];
-     gl.useProgram(lens.program);gl.uniform1f(lens.power,dispersion?.5*power:0);gl.enable(gl.BLEND);
+     gl.useProgram(lens.program);gl.enable(gl.BLEND);
+     if(!dew)gl.uniform1f(lens.power,dispersion?.5*power:0);
      for(const {r,rad,knob,clip,bar,strength,left,right,top,bottom,at} of spots){
        gl.uniform4f(lens.rect,r.left,r.top,r.right-r.left,r.bottom-r.top);
-       gl.uniform1f(lens.radius,rad);gl.uniform1f(lens.knob,knob?1:0);gl.uniform1f(lens.strength,strength);
+       gl.uniform1f(lens.radius,rad);gl.uniform1f(lens.strength,strength);
+       if(!dew)gl.uniform1f(lens.knob,knob?1:0);
        gl.uniform4f(lens.bar,(bar.left+bar.right)/2,(bar.top+bar.bottom)/2,(bar.right-bar.left)/2,(bar.bottom-bar.top)/2);
        gl.uniform1f(lens.corner,bar.rad);
        gl.uniform4f(lens.from,kx/tw,-ky/th,(at-left-x*kx)/tw,(bottom+y*ky)/th);
@@ -2336,7 +2575,7 @@ function damage(before,after,w,h,sx,sy){
  }
  // 떠 있는 판은 스크롤되는 글자를 가려야 하므로 자기 캔버스가 따로 필요하다.
  // 같은 텍스처로 이 캔버스의 왼쪽 위에 그린 뒤 GPU에서 옮긴다. 장면은 그다음에 다시 그린다.
- function paintDock({layer,x,y,width,height,rad,open,frosted,lenses},key,veil,power,ink,alpha){
+ function paintDock({layer,x,y,width,height,rad,open,frosted,lenses},key,power,coat){
    const {width:cw,height:ch}=surfaceCanvas;
    const W=Math.max(1,Math.round(width*res)),H=Math.max(1,Math.round(height*res)),kx=W/width,ky=H/height;
    // 브라우저가 레이어를 물리 화소에 맞추므로 배경도 같은 화소에서 읽는다.
@@ -2344,8 +2583,6 @@ function damage(before,after,w,h,sx,sy){
    if(layer.width!==W)layer.width=W;
    if(layer.height!==H)layer.height=H;
    const g=layer.getContext('2d',{alpha:false});
-   const dockVeil=frosted?Math.min(.86,veil+.22):veil;
-   const dockFrost=frosted?.90:0;
    // 화면보다 긴 판도 배율을 낮추지 않고 화면 크기의 조각으로 나눠 그린다.
    // 조각의 경계에 걸친 렌즈는 양쪽을 다 읽을 수 있게 그 자리를 마지막에 따로 그린다.
    const parts=[];
@@ -2359,7 +2596,7 @@ function damage(before,after,w,h,sx,sy){
    for(const [left,top,wide,tall] of parts){
      const tw=Math.min(wide,W-left),th=Math.min(tall,H-top),at=x+left/kx,from=y+top/ky;
      const pixel=Math.max(1/kx,1/ky),self=[{x,y,width,height,rad,open}];
-     stage(at,from,cw/kx,ch/ky,pixel,dockVeil,ink,alpha,dockFrost);
+     stage(at,from,cw/kx,ch/ky,pixel,{...coat,top:frosted});
      gl.useProgram(loc.program);
      gl.uniform2f(loc.open,...open);
      scenery(x,y,width,height,self,pixel);
@@ -2374,23 +2611,23 @@ function damage(before,after,w,h,sx,sy){
  // 달라진 것이 있을 때만 장면 전체를 한 번에 그린다. 바뀐 조각만 골라 그리면 호출이 늘고,
  // 브라우저가 이전 화면을 보존하느라 캔버스 전체를 매번 복사한다.
  function compose({key,light,veil,power,body,docks,lenses},force){
-   const ink=(light?[243,249,255]:[7,21,42]).map(c=>c/255),alpha=shadeAlpha(light,veil,state.contrast);
+   const ink=(light?[243,249,255]:[7,21,42]).map(c=>c/255),coat={veil,light,ink,alpha:0};
    const pass=wave?(performance.now()-wave.start)/660:0;
    if(pass>=1)wave.end();
-   gl.useProgram(loc.program);gl.uniform1f(loc.power,dispersion?power:0);
+   if(!dew){gl.useProgram(loc.program);gl.uniform1f(loc.power,dispersion?power:0)}
    let dirty=force;
    for(const dock of docks){
      const {layer,x,y,width,height,rad,open,frosted,lenses}=dock;
      const at=[key,epoch,state.contrast,x,y,width,height,rad,open,frosted?1:0,...lenses.map(l=>l.key)].join('/');
      if(layer.dataset.at===at)continue;
      dirty=true;
-     paintDock(dock,at,veil,power,ink,alpha);
+     paintDock(dock,at,power,{...coat,alpha:shadeAlpha(light,veil,state.contrast)});
    }
    const now=[key,...body.map(({r,rad})=>[r.left,r.top,r.width,r.height,rad]),...lenses.map(l=>l.key)].join('/');
    if(dirty||now!==shown){
      const pixel=Math.max(w/surfaceCanvas.width,h/surfaceCanvas.height);
      const list=body.map(({r,rad})=>({x:r.left,y:r.top,width:r.width,height:r.height,rad}));
-     stage(0,0,w,h,pixel,veil,ink,0);
+     stage(0,0,w,h,pixel,coat);
      scenery(0,0,w,h,list,pixel);
      plates(list,pixel);
      refract(lenses,power,0,0,surfaceCanvas.width/w,surfaceCanvas.height/h);
@@ -2427,6 +2664,7 @@ function damage(before,after,w,h,sx,sy){
          lenses.get(entry.host).push(spot);
        }
      }
+     if(entry.live)continue;
      if(entry.isPane===undefined)entry.isPane=el.matches(paneSelector)&&!el.parentElement?.closest(paneSelector);
      if(!entry.isPane)continue;
      const area=el.getBoundingClientRect();
@@ -2465,6 +2703,8 @@ function damage(before,after,w,h,sx,sy){
      if(!Number.isFinite(entry.rad)||entry.rad<.5)continue;
      body.push({el,r,rad:entry.rad});
    }
+   // 모두 잰 다음에 쓴다. 떠오르고 내려앉을 때 한 번씩만 바뀐다.
+   for(const entry of raising.splice(0))entry.lens.toggleAttribute('data-xg-lifted',entry.raised);
    // 떠 있는 판은 줄거나 커져 보여도 제 크기로 그린다. 그 안의 렌즈도 같은 크기로 되돌린다.
    for(const dock of docks)dock.lenses=(lenses.get(dock.entry)??[]).map(spot=>{
      const {r,fitX,fitY}=dock,k=Math.min(fitX,fitY),fit=q=>q&&{left:r.left+(q.left-r.left)*fitX,right:r.left+(q.right-r.left)*fitX,
@@ -2491,7 +2731,8 @@ function damage(before,after,w,h,sx,sy){
    // 뷰포트가 고정된 동안 스크롤 위치 때문에 재질이나 배율을 바꾸지 않는다.
    res=Math.min(devicePixelRatio||1,gl?3:2,Math.sqrt((gl?5120*2880:1920*1080)/(w*h)));
    if(gl)res=Math.min(res,limits.size/Math.max(w,h));
-   const limit=!Wallpaper.hasImage&&!light;
+   // Dew는 밝은 그림도 미리 누르지 않는다. 글자 뒤의 밝기는 유리의 톤이 맞춘다.
+   const limit=!dew&&!Wallpaper.hasImage&&!light;
    const id=[w,h,res,light,limit,revision].join('/');
    const width=Math.round(w*res),height=Math.round(h*res);
    if(canvas.width!==width||canvas.height!==height){
@@ -2506,8 +2747,7 @@ function damage(before,after,w,h,sx,sy){
        gl.uniform2f(base.size,w,h);
        gl.useProgram(loc.program);
        gl.uniform2f(loc.size,w,h);
-       gl.uniform1f(loc.restoreLight,limit?1:0);
-       gl.uniform1i(loc.environment,env);
+       if(!dew){gl.uniform1f(loc.restoreLight,limit?1:0);gl.uniform1i(loc.environment,env)}
      }else ({surface,soft,backdrop,radiance}=Wallpaper.scene({w,h,res,light,balance:!Wallpaper.hasImage,dispersion}));
      gen=id;
    }
@@ -2563,6 +2803,7 @@ function damage(before,after,w,h,sx,sy){
  }
  // 웹 컴포넌트 안의 변화나 스타일시트 교체처럼 이벤트로 알 수 없는 것도 조작부를 밀 수 있다. 화면이 멈추면 렌즈마다
  // 그 자리에 꼭 맞는 창을 둔다. 무엇이 밀었든 겹치는 비율이 달라져 알 수 있다. 화면 밖의 렌즈는 들어오는 것만 본다.
+ const raising=[];
  const guards=new Map(),ratios=Array.from({length:101},(_,i)=>i/100);
  let resting,horizon;
  const stir=()=>{if(!scheduled)wake()};
@@ -2573,7 +2814,7 @@ function damage(before,after,w,h,sx,sy){
    for(const entry of guards.keys())if(items.get(entry.node)!==entry)leave(entry);
    for(const entry of items.values())if(entry.lens){
      const {lens,area}=entry,inside=entry.near&&area.bottom>0&&area.right>0&&area.top<clientHeight&&area.left<clientWidth;
-     if(inside&&!entry.strength){leave(entry);continue}
+     if(inside&&!(entry.strength&&entry.lift)){leave(entry);continue}
      const at=inside?[area.top,clientWidth-area.right,clientHeight-area.bottom,area.left].map(v=>-Math.floor(v)+'px').join(' '):'';
      if(guards.get(entry)?.at===at)continue;
      leave(entry);
@@ -2602,11 +2843,14 @@ function damage(before,after,w,h,sx,sy){
    if(entry.styled!==styled)surround(entry);
    // 스크롤은 브라우저가 화면을 먼저 옮기고 캔버스가 한 프레임 늦게 따라간다. 유리 위에서 빠르게 지나가는 렌즈는
    // 조작부와 어긋나 보이므로 그동안 옅게 하고, 멈추면 몇 프레임에 걸쳐 되돌린다.
-   const base=glass?.getBoundingClientRect()??seen,x=area.left-base.left,y=area.top-base.top;
+   const base=glass?.getBoundingClientRect()??seen,x=(area.left+area.right)/2-base.left,y=(area.top+area.bottom)/2-base.top;
    const step=flow&&entry.at?Math.hypot(x-entry.at.x,y-entry.at.y):0;
    entry.at={x,y};
    entry.calm=Math.min(clamp((12-step)/10,0,1),(entry.calm??1)+.2);
-   const {clips,bed}=entry,strength=entry.strength*entry.calm;
+   entry.lift=dew?rise(entry,area):1;
+   // 아래를 비추는 막대 위의 선택 표시는 CSS가 그린다. 캔버스는 막대보다 뒤에 있어 그 위에 그릴 수 없다.
+   if(glass&&items.get(glass)?.live)return;
+   const {clips,bed}=entry,strength=entry.strength*entry.calm*entry.lift;
    if(entry.calm<1)request();
    if(!strength)return;
    let clip;
@@ -2627,6 +2871,25 @@ function damage(before,after,w,h,sx,sy){
    bar.rad=bed?Math.min(entry.corner*bar.width/(bed.offsetWidth||bar.width),bar.width/2,bar.height/2):0;
    return {r,clip,bar,knob:!entry.drop,rad,strength,
      key:[r.left,r.top,r.width,r.height,rad,strength,bed&&[bar.left,bar.top,bar.right,bar.bottom],clip&&[clip.left,clip.top,clip.right,clip.bottom]].join()};
+ }
+ // Dew의 손잡이는 평소에 CSS가 그린 흰 알약이다. 누르거나 제자리를 옮기는 동안에만 유리로 떠오른다. 떠오른 정도를 0~1로 돌려준다.
+ function rise(entry,area){
+   const {node,input,drop,lift=0}=entry,now=performance.now();
+   const held=!drop&&(input?input.matches(':enabled:is(:active,.xg-dragging)'):node.matches(':enabled:active'));
+   // 창이 열리거나 화면이 밀리는 것은 조작부의 이동이 아니다. 조작부 자신을 기준으로 중심이 옮겨졌는지만 본다.
+   const own=node.getBoundingClientRect(),at=((area.left+area.right)/2-own.left)*node.offsetWidth/(own.width||1);
+   const slid=Math.abs(at-(entry.seat??at))>.25,up=enabledMotion()&&(held||slid)?1:0;
+   entry.seat=at;
+   if(entry.raised!==!!up){entry.raised=!!up;raising.push(entry);entry.clock=now}
+   let next=lift;
+   if(lift!==up){
+     next=lift+(up-lift)*(1-Math.exp((entry.clock-now)/(up?45:90)));
+     if(Math.abs(up-next)<.02)next=up;
+     entry.clock=now;
+   }
+   // 멈췄는지는 다음 프레임에 알 수 있다.
+   if(next!==up||up&&!held)request();
+   return next;
  }
  // 조작부를 자르거나 흐리게 하는 조상을 찾아 둔다. 앱의 스타일이 바뀐 뒤 처음 그릴 때에만 다시 찾는다.
  // 절대 위치나 고정 위치인 요소는 기준이 되는 조상에 닿을 때까지 자르지 않는다.
@@ -2721,7 +2984,17 @@ function damage(before,after,w,h,sx,sy){
    });
    listen(surfaceCanvas,'webglcontextrestored',()=>{gen='';epoch++;init();request()});
  }
- return {setup,draw,readGeometry,get accelerated(){return !!gl},get hasGL(){return !!(gl&&!gl.isContextLost())},
+ // 두 스타일은 같은 자리에 다른 흐림을 담는다. 원본 사진은 함께 쓰므로 남긴다.
+ function swapStyle(){
+   clearTimeout(warmTimer);warmTimer=0;
+   disperse();raising.length=0;gen='';shown='';
+   if(!gl||gl.isContextLost())return;
+   dropThemes();
+   for(const unit of [PHOTO,SOFT,LIGHT])if(textures[unit]){gl.deleteTexture(textures[unit].id);textures[unit]=null}
+   lightKey='';
+   equip();
+ }
+ return {setup,draw,readGeometry,swapStyle,get dewable(){return !!gl&&!refused},get accelerated(){return !!gl},get hasGL(){return !!(gl&&!gl.isContextLost())},
    // 지금 그린 장면을 이전 장면으로 담아 두고, 다음에 그리는 장면부터 물결로 드러낸다. 값이 없으면 전환을 끝낸다.
    keep:()=>snapshot(PREV),ripple(next){wave=next;shown=''},
    dispose(){
@@ -2795,8 +3068,12 @@ function register(node) {
   };
   if(node.hasAttribute('data-xg-float')){
     const panel=add('span','xg-glass xg-panel');
-    entry.wash=add('canvas','xg-wash');
-    node.prepend(entry.wash,panel);
+    // 스크롤되는 글자 위의 Dew 막대는 아래로 지나가는 내용을 비춘다. WebGL은 글자를 읽을 수 없으므로 브라우저의 배경 필터를 쓴다.
+    // 화면을 넓게 덮는 창과 시트는 비용이 커서 Prism처럼 자기 캔버스에 그린다.
+    entry.live=dew&&!node.matches('dialog,.xg-sheet,[data-xg-layer=frosted]')&&CSS.supports('(backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))');
+    if(entry.live)panel.dataset.xgLive='';
+    else entry.wash=add('canvas','xg-wash');
+    node.prepend(...entry.live?[panel]:[entry.wash,panel]);
   }
   if(node.hasAttribute('data-xg-tabs')){
     entry.bed=add('span','xg-bed');
@@ -2920,13 +3197,35 @@ function request(layoutChange=false) {
 }
 function refresh(){styled++;requestPaint();request(true)}
 function invalidate(){revision++;request()}
+// 스타일을 바꾸면서 불투명도를 주지 않으면 그 스타일에서 마지막으로 쓰던 값을 쓴다. 스타일이 바뀌었는지 돌려준다.
+function apply(patch){
+  const {style,opacity}=state;
+  opacities[style]=opacity;
+  state=options(patch.style&&patch.style!==style?{...state,opacity:opacities[patch.style]??opacity}:state,patch);
+  if('background' in patch)revision++;
+  return restyle();
+}
+// 스타일마다 조작부에 붙이는 요소가 다르다. 모두 떼었다가 다시 붙이면 처음부터 그 스타일로 연 화면과 같아진다.
+function restyle(){
+  const next=state.style==='dew'&&renderer.dewable,changed=next!==dew;
+  if(changed){
+    dew=next;layoutNeeded=true;
+    settle();
+    for(const entry of [...items.values()])unregister(entry);
+    renderer.swapStyle();
+  }
+  assign(root,'data-xg-style',dew?'dew':'prism');
+  return changed;
+}
 function update(patch={}) {
   if(dead)throw new Error('GlassomUI was destroyed');
   cancelWave?.();
   if('local' in patch&&!!patch.local!==local)throw new Error('Remount when changing local mode');
-  state=options(state,patch);
-  if('background' in patch)revision++;
-  syncOptions();request(true);
+  const swapped=apply(patch);
+  syncOptions();
+  // 새로 붙인 슬라이더의 값도 돌아가기 전에 맞춘다.
+  if(swapped)layout();
+  request(true);
 }
 const sizeObserver=new ResizeObserver(refresh);
 const changes=new MutationObserver(list=>{
@@ -2958,7 +3257,7 @@ function destroy() {
   for(const item of items.values())unregister(item);
   cancelAnimationFrame(scheduled);cancelAnimationFrame(requested);settle();release();
   renderer.dispose();surfaceCanvas.remove();
-  for(const name of ['Root','Motion','Theme','Tone','Engine','Render','Contrast',''])delete root.dataset['xg'+name];
+  for(const name of ['Root','Style','Motion','Theme','Tone','Engine','Render','Contrast',''])delete root.dataset['xg'+name];
   for(const [name,value,priority] of properties){
     if(value)root.style.setProperty(name,value,priority);else root.style.removeProperty(name);
   }
@@ -3006,8 +3305,8 @@ function transition(patch,from) {
     // 표시가 끝난 캔버스는 비어 있을 수 있다. 지금 장면을 다시 그려 담아 둔다.
     present(geom);
     if(!renderer.keep()){update(patch);render();return}
-    state=options(state,patch);
-    if('background' in patch)revision++;
+    // 스타일이 바뀌면 조작부를 다시 붙이므로 미리 잰 좌표를 쓸 수 없다.
+    const swapped=apply(patch);
     syncOptions();
     const marker=generated('span','xg-previous');
     marker.style.display='none';
@@ -3020,7 +3319,7 @@ function transition(patch,from) {
     // 클릭한 순간의 첫 장면까지 이 자리에서 그린다. 새 배경을 준비하는 시간은 전환에서 빼지 않는다.
     const ring={x,y,extent,blend:before!==root.dataset.xgTheme?.61:0,start:Infinity,end:stop};
     renderer.ripple(ring);
-    present(geom);
+    present(swapped?null:geom);
     ring.start=performance.now();
     if(root.dataset.xgRender!=='lens'||!enabledMotion())stop();
     return;
@@ -3048,11 +3347,11 @@ function transition(patch,from) {
   wave.finished.then(stop,stop);
 }
 const api=Object.freeze({refresh,invalidate,update,transition,render,destroy,
-  get opacity(){return state.opacity},get engine(){return root.dataset.xgEngine},
+  get style(){return dew?'dew':'prism'},get opacity(){return state.opacity},get engine(){return root.dataset.xgEngine},
   get motion(){return enabledMotion()}});
 instances.set(root,api);
 try {
-  renderer.setup();
+  renderer.setup();restyle();
   sizeObserver.observe(root);sizeObserver.observe(surfaceCanvas);
   changes.observe(root,{subtree:true,childList:true,characterData:true,attributes:true,
     attributeFilter:['aria-checked','aria-current','aria-pressed','aria-selected','hidden','open',
