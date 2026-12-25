@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="../web/glassomui-tokens.css">
 <link rel="stylesheet" href="../web/glassomui.css">
 <link rel="stylesheet" href="../web/glassomui-kit.css">
+<link rel="stylesheet" href="../web/glassomui-dew.css">
 <link rel="stylesheet" href="demo.css">
 <script defer src="../web/glassomui.js"></script>
 <script defer src="demo.js"></script>
@@ -136,6 +137,12 @@
       <section id="options">
         <div class="row xg-row"><span id="contrast-label">대비 높이기</span><button aria-labelledby="contrast-label" role="switch" data-xg-switch aria-checked="false" id="contrast"></button></div>
         <div class="row xg-row"><span id="motion-label">화면 전환 효과</span><button aria-labelledby="motion-label" role="switch" data-xg-switch aria-checked="true" id="motion"></button></div>
+        <div class="row xg-row"><span id="style-label">유리 스타일</span>
+          <div class="segment xg-segment" data-xg-tabs role="group" aria-labelledby="style-label">
+            <button data-style="prism" aria-pressed="true">Prism</button>
+            <button data-style="dew" aria-pressed="false">Dew</button>
+          </div>
+        </div>
         <div class="material xg-opacity-bar">
           <label for="sheet-haze">유리 불투명도</label>
           <span data-xg-opacity><input id="sheet-haze" type="range" min="0" max="100" value="22"></span>

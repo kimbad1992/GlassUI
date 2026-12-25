@@ -11,6 +11,7 @@ svg.icon { display: block; flex: none; width: 1em; height: 1em; fill: none; stro
 i[data-icon] { display: inline-flex; line-height: 1; font-style: normal; }
 .pill:is([data-icon]) { padding: 0; font-size: 19px; }
 nav button i { font-size: 20px; }
+[data-xg-style=dew] nav button i { font-size: 25px; }
 .mark .icon { stroke-width: 3.45; }
 .quick button[aria-pressed=true] [data-icon=bulb] .icon path:first-child { fill: currentColor; }
 .stats i { font-size: 19px; color: var(--xg-accent); }
@@ -38,6 +39,7 @@ nav button i { font-size: 20px; }
 .panel .segment { margin: 12px 0; }
 #pan { min-width: 0; flex: 1; accent-color: var(--xg-progress); height: 44px; }
 .sheet-body p { margin-bottom: 0; }
+#options .segment { flex: none; width: 168px; }
 .pictures { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; padding: 6px 0 20px; }
 .pictures button { font-size: 14px; min-width: 0; }
 .pictures i, .pictures img { display: block; object-fit: cover; width: 100%; height: 74px; border-radius: var(--xg-radius-control); box-shadow: inset 0 1px #fff5; margin-bottom: 8px; }

@@ -104,6 +104,7 @@ def offline_demo(kind="demo", photos=None):
         "../web/glassomui-tokens.css",
         "../web/glassomui.css",
         "../web/glassomui-kit.css",
+        "../web/glassomui-dew.css",
         "../web/glassomui-all.css",
         kind + ".css",
     ):
