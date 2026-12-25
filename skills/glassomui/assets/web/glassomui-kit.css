@@ -199,6 +199,8 @@
   [data-xg-tone=light][data-xg-render=lens] :where(.xg-card, .xg-hero, .xg-opacity-bar, .xg-input-pill):where(:not([data-xg-tinted])) {
     background: color-mix(in srgb, var(--xg-legibility) 84%, #06132a);
   }
+  /* An opacity row inside a pane already sits on that tint. A second coat would show as a square band. */
+  :is([data-xg-pane], [data-xg-float]) .xg-opacity-bar:not([data-xg-pane]) { background: none; }
 
   /* ── 6. Modal / Bottom Sheet ───────────────────────────────────────────── */
   .xg-sheet {
