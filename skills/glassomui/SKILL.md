@@ -1,30 +1,43 @@
 ---
 name: glassomui
-description: '웹과 앱에 GlassomUI 3.3 단일 디자인 시스템(4도형 리퀴드 글래스 굴절, 윤곽선 추적 TIR 테두리 광도파관, 공식 토큰·컴포넌트 키트, 120fps 파이프라인)을 적용하거나 검토할 때 사용한다. 스킬만 연결해 조립하면 프로젝트와 무관하게 동일한 UI·타이포·여백·접근성 규격을 공유한다. Use for the GlassomUI unified liquid glass design system, official .xg-* components, moving lenses, and 120fps refractive surfaces across web and native apps.'
+description: '웹과 네이티브 앱(Android Compose/Views · iOS SwiftUI · GLSL)에 GlassomUI 3.4 단일 디자인 시스템(4도형 리퀴드 글래스 굴절, 윤곽선 추적 TIR 테두리 광도파관, 공식 토큰·웹/네이티브 컴포넌트 키트, 자동 정합성 린터, 120fps 파이프라인)을 적용하거나 검토할 때 사용한다. 스킬만 연결해 조립하면 웹·앱과 무관하게 동일한 UI·타이포·여백·접근성 규격을 공유한다. Use for the GlassomUI unified liquid glass design system, official .xg-* web kit, Android GlassomComposeKit/GlassOptics/GlassomScene, Apple GlassomSwiftUIKit/Metal, and 120fps refractive surfaces.'
 ---
 
-# GlassomUI Unified Design System (`v3.3.0`)
+# GlassomUI Unified Design System (`v3.4.0`)
 
-요청한 앱의 구조와 기능을 유지하면서 **모든 프로젝트가 동일한 GlassomUI 외관·비례·재질을 공유하도록** 공식 디자인 토큰([tokens.json](tokens.json))과 표준 컴포넌트 키트(`glassomui-all.css`, `.xg-*`)로 UI를 조립한다. 글자, 아이콘, 입력, 포커스는 평평한 전경에 둔다.
+요청한 앱의 구조와 기능을 유지하면서 **웹과 네이티브 앱 모두 동일한 GlassomUI 외관·비례·재질을 공유하도록** 공식 디자인 토큰([tokens.json](tokens.json))과 플랫폼별 공식 컴포넌트 키트(웹 `glassomui-all.css`, Android `GlassomComposeKit.kt` + `GlassomScene.java` + `GlassOptics.java`, Apple `GlassomSwiftUIKit.swift` + `GlassomUI.metal`)로 UI를 조립한다. 글자, 아이콘, 입력, 포커스는 평평한 전경에 둔다.
 
-## 적용 순서 (조립 우선 규약)
+## 적용 순서 (전 플랫폼 조립 우선 규약)
 
-1. **공식 번들 내보내기:** 웹 프로젝트는 `python3 scripts/export.py web <dest>`로 `glassomui-all.css`, `glassomui.js`, `glassomui-icons.svg`(및 필요 시 `glassomui-tailwind.preset.js`)를 복사한다. 네이티브는 `export.py apple` / `export.py android` / `export.py glsl`을 사용한다.
-2. **단일 연결 (1-Link):** HTML/앱 진입점에 `glassomui-all.css`와 `glassomui.js`를 연결하고, 루트 컨테이너에 `class="xg-shell"`(플로팅 내비 포함 시 `xg-shell--with-nav`)을 지정한 뒤 `GlassomUI.mount(root, options)`를 호출한다.
-3. **표준 컴포넌트 & 템플릿 조립:** [templates/](templates/)의 공식 블루프린트(`starter-minimal.html`, `dashboard.html`, `list-filter.html`, `settings-sheet.html`)와 [디자인 규칙의 공식 클래스 표](references/design.md#공식-컴포넌트-카탈로그)에서 `.xg-topbar`, `.xg-nav`, `.xg-grid`, `.xg-stack`, `.xg-card`, `.xg-squircle`, `.xg-hero`, `.xg-sheet`, `.xg-btn`, `.xg-icon-btn`, `.xg-segment`, `.xg-quick-grid`, `.xg-opacity-bar`, `.xg-input-pill`, `.xg-list`/`.xg-row`, `.xg-metric`, `.xg-meter`, `.xg-badge`, `.xg-toast`를 조합해 화면을 구성한다.
+1. **공식 번들 내보내기:**
+   - **웹:** `python3 scripts/export.py web <dest>` (`glassomui-all.css`, `glassomui.js`, `glassomui-icons.svg`, `glassomui-tailwind.preset.js`)
+   - **Android (Compose / Views):** `python3 scripts/export.py android <dest>` (`GlassomTokens.java`, `GlassOptics.java`, `GlassomScene.java`, `GlassomComposeKit.kt` — 패키지 `dev.glassomui`)
+   - **Apple (iOS 17+ / macOS 14+):** `python3 scripts/export.py apple <dest>` (`GlassomTokens.swift`, `GlassomUI.swift`, `GlassomUI.metal`, `GlassomSwiftUIKit.swift`)
+   - **독립 GLSL:** `python3 scripts/export.py glsl <dest>` (`glass.frag`)
+2. **루트 마운트 & 실제 광학 엔진 연결:**
+   - **웹:** `glassomui-all.css` + `glassomui.js` 1-Link 연결, `<div class="xg-shell">`에 `GlassomUI.mount(root, options)` 호출.
+   - **Android Compose:** 화면 루트를 `GlassomBackdrop(darkTheme, opacityPercent, wallpaper, preset, brand)`로 감싸 `GlassomScene` + `GlassOptics`(실제 AGSL `RuntimeShader`)를 자동 바인딩한다. (`GlassOptics.supportsRefraction()` 로그로 하드웨어 AGSL 가동 확인 필수.)
+   - **Android Views:** `GlassomScene`으로 `sharp`/`mist`/`illumination` 3장 셰이더를 생성해 `scene.bindTo(glassOptics)`로 연결한다.
+   - **Apple SwiftUI:** `GlassomPresetBackdrop` 또는 불투명 배경 이미지에 `.glassomUI(...)`와 `.glassomTheme(isDark:brand:)`를 적용한다.
+3. **표준 컴포넌트 & 템플릿 조립 (커스텀 흉내 금지):**
+   - **웹:** [templates/](templates/) 및 [공식 클래스 표](references/design.md#화면을-구성한다-공식-컴포넌트-카탈로그)의 `.xg-*` 조합.
+   - **Android Compose:** `GlassomTopBar`, `GlassomCard`, `GlassomHeroBanner`, `GlassomPillNav`, `GlassomButton`, `GlassomIconButton`, `GlassomSegment`, `GlassomChoicePill`, `GlassomQuickTile`, `GlassomSlider`(`Role.KNOB` 굴절 손잡이), `GlassomSwitch`, `GlassomInputPill`, `GlassomSheet`(`Role.DOCK` 반투명 시트), `GlassomRow`, `GlassomMeter`, `GlassomBadge`만 조합한다.
+   - **Apple SwiftUI:** `GlassomSwiftUIKit.swift`의 공식 컴포넌트 + `.glassomUI(...)` 조합.
 4. **호스트 기능 연결:** 기존 이벤트, 라우팅, 접근성 이름, 실제 데이터에 연결한다. 예제의 가짜 데이터·사진·내비게이션 문구는 제품에 옮기지 않는다.
-5. **정합성·광학 검증:** 적용 후 `node scripts/check-ui.mjs <page>`로 디자인 시스템 정합성(토큰 로드, 금지 스타일 부재, 44px 터치 영역, 반경 규격, 가로 오버플로 0)을 통과시키고, 실제 실행 화면을 캡처해 확인한다.
+5. **자동 정합성 검증 (필수 게이트):**
+   - **웹:** `node scripts/check-ui.mjs <page>` 통과 + 실렌더링 스크린샷 확인.
+   - **Android / iOS:** `node scripts/check-native.mjs <src-dir>` 통과(가짜 그라데이션·불투명 흰 시트·흰 테두리 링·44dp 미만 칩 자동 차단) + 실구동 스크린샷 확인.
 
 ## 통일성 잠금 규칙 (Allowed vs Forbidden)
 
-스킬을 붙인 모든 앱이 **동일한 UI 정체성**을 유지하기 위해 아래 경계를 엄격히 지킨다.
+스킬을 붙인 모든 웹·네이티브 앱이 **동일한 UI 정체성**을 유지하기 위해 아래 경계를 엄격히 지킨다.
 
-| 구분 | 허용 (Brand Accent Slots & 마운트 옵션) | 금지 (통일성 훼손 항목) |
+| 구분 | 허용 (Brand Accent Slots & 마운트 옵션) | 금지 (통일성 훼손 항목 — 자동 린터 차단) |
 | --- | --- | --- |
-| **브랜드 컬러·글꼴** | `--xg-brand-accent`, `--xg-brand-accent-dark`, `--xg-brand-progress`, `--xg-brand-progress-dark`, `--xg-brand-font` 오버라이드 | 카드/버튼 배경색, 텍스트 기본색(`--xg-ink`), 그림자(`--xg-lift*`), 테두리색 임의 재정의 |
-| **유리 표면** | `GlassomUI.mount`의 `theme`, `opacity`, `background`, `contrast`, `motion`, `local` 옵션 | `[data-xg-pane]`·`[data-xg-float]`에 CSS `backdrop-filter` 중복 추가 또는 불투명 `background` 덮어쓰기 |
-| **컴포넌트 규격** | 공식 `.xg-*` 클래스 조합 및 레이아웃 배치 | `.xg-card`·`.xg-btn`·`.xg-nav`·`.xg-sheet`의 `border-radius`, `padding`, `min-height(<44px)` 임의 변경 또는 동일 패턴용 커스텀 CSS 신설 |
-| **아이콘** | `glassomui-icons.svg` 24종 또는 동일 규격(`viewBox="0 0 24 24"`, `stroke-width: 1.85`) `.xg-icon` | 선 굵기·크기가 제각각인 아이콘 혼용 |
+| **브랜드 컬러·글꼴** | 웹 `--xg-brand-accent[-dark]`, `--xg-brand-progress[-dark]`, `--xg-brand-font` / 네이티브 `GlassomBrandSlots` | **임의의 그라데이션 버튼(`Brush.linearGradient` / `LinearGradient`)**, 카드/버튼 배경색·`--xg-ink`·테두리색 임의 재정의 |
+| **유리 표면 & 모달** | 웹 `GlassomUI.mount` / Android `GlassomBackdrop` + `GlassomSheet` / Apple `.glassomUI(...)` | CSS `backdrop-filter` 중복, **불투명 흰색 다이얼로그(`AlertDialog`/`Dialog`/`Color.White.copy(0.9f)`)**, **흰 테두리 링(`.border(..., Color.White)`)으로 가짜 글래스 흉내** |
+| **컴포넌트 규격** | 공식 `.xg-*` · `GlassomComposeKit` · `GlassomSwiftUIKit` 조합 | **44dp/pt/px 미만 작은 칩·버튼(`26~42dp`)**, 사각 실선 입력창, 카드 안 유리/테두리 3중 중첩, 반경 임의 변경 |
+| **아이콘** | `glassomui-icons.svg` 24종 또는 동일 규격(`viewBox="0 0 24 24"`, `stroke-width: 1.85`) | 이모지 혼용, 선 굵기·크기가 제각각인 아이콘 혼용 |
 
 ## 재질, 광학 및 120fps 성능 규율
 
@@ -49,6 +62,7 @@ python3 scripts/export.py templates ../my-app/templates
 
 - **카탈로그 확인:** `GlassomUI-Catalog.html`을 열어 모든 공식 토큰, 4도형, `.xg-*` 컴포넌트, 브랜드 슬롯 전환, 24종 아이콘을 한눈에 확인한다.
 - **자동 검증 게이트:**
-  - `node scripts/check-ui.mjs <target.html>` — 디자인 시스템 토큰 로드, 금지 스타일 부재, 44px 터치 영역, 반경 규격, 데스크톱/모바일 오버플로 `0` 검사.
+  - `node scripts/check-ui.mjs <target.html>` — 웹 디자인 시스템 토큰 로드, 금지 스타일 부재, 44px 터치 영역, 반경 규격, 데스크톱/모바일 오버플로 `0` 검사.
+  - `node scripts/check-native.mjs <src-dir>` — Android(Kotlin/Java) · Apple(SwiftUI) 네이티브 소스에서 엔진·토큰 연동 여부, 가짜 그라데이션·불투명 흰 시트·흰 테두리 링·44dp/pt 미만 칩 자동 검사.
   - `REQUIRE_WEBGL=1 node scripts/check.mjs <demo.html>` — WebGL 2 / Canvas 2D 광학 굴절·색수차·증분 갱신(`worst ≤ 1`)·접근성 회귀 검사.
-- **네이티브 플랫폼:** SwiftUI는 `GlassomTokens.swift` + `GlassomUI.swift` + `GlassomUI.metal`, Android는 `GlassomTokens.java` + `GlassOptics.java`를 함께 복사해 웹과 동일한 `tokens.json` 수치를 공유한다. 자세한 내용은 [웹 적용법](references/web.md), [네이티브 적용법](references/native.md), [광학 규격](references/optics.md)을 참고한다.
+- **네이티브 플랫폼:** Android는 `GlassomTokens.java` + `GlassOptics.java` + `GlassomScene.java` + `GlassomComposeKit.kt`, SwiftUI는 `GlassomTokens.swift` + `GlassomUI.swift` + `GlassomUI.metal` + `GlassomSwiftUIKit.swift`를 함께 복사해 웹과 동일한 `tokens.json` 수치와 컴포넌트 규격을 공유한다. 자세한 내용은 [웹 적용법](references/web.md), [네이티브 적용법](references/native.md), [광학 규격](references/optics.md)을 참고한다.

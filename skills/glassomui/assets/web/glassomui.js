@@ -2580,5 +2580,5 @@ try {
 } catch(error) {destroy();throw error}
 return api;
 }
-global.GlassomUI=Object.freeze({mount,version:'3.3.0'});
+global.GlassomUI=Object.freeze({mount,version:'3.4.0'});
 })(window);

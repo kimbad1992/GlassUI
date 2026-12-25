@@ -1,4 +1,4 @@
 interface:
   display_name: "GlassomUI"
-  short_description: "GlassomUI 3.3 단일 디자인 시스템(공식 토큰·.xg-* 컴포넌트 키트·4도형 리퀴드 글래스·120fps 파이프라인)을 적용해 모든 앱이 동일한 UI를 공유하게 합니다"
-  default_prompt: "$glassomui로 이 화면에 glassomui-all.css 공식 컴포넌트 키트와 4도형 리퀴드 글래스 굴절을 조립해 적용하고, check-ui.mjs로 디자인 시스템 통일성과 라이트/다크 120fps 성능을 검증해 줘."
+  short_description: "GlassomUI 3.4 단일 디자인 시스템(웹·Android Compose·iOS SwiftUI 공식 컴포넌트 키트, 4도형 리퀴드 글래스, 자동 정합성 린터)으로 전 플랫폼 UI 통일성을 보장합니다"
+  default_prompt: "$glassomui로 이 프로젝트(웹 또는 Android/iOS)에 공식 디자인 시스템 키트(glassomui-all.css / GlassomComposeKit / GlassomSwiftUIKit)와 실제 리퀴드 글래스 굴절을 조립해 적용하고, check-ui.mjs 또는 check-native.mjs로 통일성 위반이 0건인지 검증해 줘."

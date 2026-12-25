@@ -11,14 +11,15 @@
 
 **Chromium에서 실행한 화면입니다.** 위 영상은 [뉴욕 사진 위의 전체 화면](media/photo-city-desktop.png)에서 유리판을 드래그하는 영역을 보여 줍니다. [STILL 갤러리](https://github.com/kimbad1992/GlassomUI/releases/latest/download/STILL.html)에서 세 가지 모양이 사진에 따라 빛을 모으는 모습을 직접 비교할 수 있습니다.
 
-## 3.3 단일 디자인 시스템 · 스킬만 붙여도 동일한 UI 공유
+## 3.4 통합 디자인 시스템 · 웹·Android·iOS 공식 키트 & 자동 정합성 게이트
 
-[카탈로그 열기](https://github.com/kimbad1992/GlassomUI/releases/latest/download/GlassomUI-Catalog.html) · [토큰 원천 (tokens.json)](skills/glassomui/tokens.json) · [공식 컴포넌트 키트](skills/glassomui/assets/web/glassomui-kit.css) · [표준 템플릿](skills/glassomui/templates)
+[카탈로그 열기](https://github.com/kimbad1992/GlassomUI/releases/latest/download/GlassomUI-Catalog.html) · [토큰 원천 (tokens.json)](skills/glassomui/tokens.json) · [웹 키트](skills/glassomui/assets/web/glassomui-kit.css) · [Android Compose 키트](skills/glassomui/assets/native/android/GlassomComposeKit.kt) · [SwiftUI 키트](skills/glassomui/assets/native/apple/GlassomSwiftUIKit.swift) · [표준 템플릿](skills/glassomui/templates)
 
-`3.3`부터 GlassomUI는 광학 엔진을 넘어 **단일 원천(`tokens.json`) 기반 통합 디자인 시스템**을 제공합니다.
-- **1-Link 웹 키트 (`glassomui-all.css`):** `@layer`로 격리된 공식 토큰·광학 엔진·16종 UI 컴포넌트(`.xg-shell`, `.xg-topbar`, `.xg-nav`, `.xg-card`, `.xg-squircle`, `.xg-hero`, `.xg-sheet`, `.xg-btn`, `.xg-icon-btn`, `.xg-segment`, `.xg-quick-grid`, `.xg-opacity-bar`, `.xg-input-pill`, `.xg-list`/`.xg-row`, `.xg-metric`, `.xg-toast`)와 24종 공용 SVG 스프라이트(`glassomui-icons.svg`), Tailwind 프리셋을 함께 배포합니다.
-- **크로스 플랫폼 토큰 동기화:** `scripts/sync_tokens.py`가 `tokens.json`에서 웹 CSS, Tailwind 프리셋, SwiftUI(`GlassomTokens.swift`), Android(`GlassomTokens.java`)를 자동 생성·검증합니다.
-- **조립 강제 & 자동 검사:** [templates/](skills/glassomui/templates)의 레고 블록형 블루프린트와 `scripts/check-ui.mjs` 정합성 검사기로 어떤 프로젝트에 스킬을 붙여도 동일한 반경·여백·타이포·터치 규격(`≥ 44px`)과 120fps 광학 품질을 유지합니다.
+`3.4`는 웹과 네이티브 앱 모두 **커스텀 스타일 흉내 없이 공식 키트 조립만으로 동일한 UI**를 공유할 수 있도록 전 플랫폼 컴포넌트 키트와 자동 정합성 린터를 제공합니다.
+- **웹 1-Link 키트 (`glassomui-all.css`):** `@layer`로 격리된 공식 토큰·광학 엔진·16종 `.xg-*` 컴포넌트와 24종 공용 SVG 스프라이트(`glassomui-icons.svg`), Tailwind 프리셋을 함께 배포합니다.
+- **Android 공식 키트 (`GlassomComposeKit.kt` · `GlassomScene.java` · `GlassOptics.java` · `GlassomTokens.java`):** `GlassomBackdrop`이 3장 `BitmapShader`(`sharp`/`mist`/`illumination`)와 하드웨어 가속 AGSL `RuntimeShader`를 자동 바인딩하고, 44dp+ 터치 규격·단색 토큰 버튼·`Role.KNOB` 굴절 슬라이더·`Role.DOCK` 반투명 시트(`GlassomSheet`)를 즉시 조립할 수 있습니다.
+- **Apple 공식 키트 (`GlassomSwiftUIKit.swift` · `GlassomUI.swift` · `GlassomUI.metal` · `GlassomTokens.swift`):** `tokens.json`과 1:1 동기화된 SwiftUI 팔레트·브랜드 슬롯·공식 컴포넌트를 제공합니다.
+- **크로스 플랫폼 자동 검증 게이트:** 웹은 `scripts/check-ui.mjs`, Android·iOS는 `scripts/check-native.mjs`로 가짜 그라데이션·불투명 흰 시트·흰 테두리 링·44dp 미만 작은 칩·토큰 드리프트를 자동 차단합니다.
 
 ## 3.2 Hybrid Optics · 풀바디 4도형 굴절과 TIR 테두리 광도파관
 
@@ -87,7 +88,7 @@ Chrome 159(Windows, WebGL 2)에서 도시 사진으로 측정한 결과, 등속 
 
 ## 호환성과 이전
 
-3.0, 3.1, 3.2와 3.3은 같은 공개 JS/HTML API를 씁니다. 기존 3.x 사용자는 `glassomui.css` + `glassomui.js`만 교체해도 하위 호환되며, 통합 디자인 시스템 컴포넌트를 쓰려면 `glassomui-all.css` + `glassomui.js`로 전환하세요. SwiftUI와 Android는 새 토큰 파일(`GlassomTokens.swift` / `GlassomTokens.java`)도 함께 복사하세요.
+3.0, 3.1, 3.2, 3.3과 3.4는 같은 공개 JS/HTML API를 씁니다. 기존 3.x 사용자는 `glassomui.css` + `glassomui.js`만 교체해도 하위 호환되며, 통합 디자인 시스템 컴포넌트를 쓰려면 `glassomui-all.css` + `glassomui.js`로 전환하세요. Android는 `GlassomTokens.java` · `GlassOptics.java` · `GlassomScene.java` · `GlassomComposeKit.kt`를, SwiftUI는 `GlassomTokens.swift` · `GlassomUI.swift` · `GlassomUI.metal` · `GlassomSwiftUIKit.swift`를 함께 복사하세요.
 
 3.0에서 스킬과 공개 API의 이름이 바뀌었습니다. 2.x 태그의 소스를 사용 중이면 플랫폼별 파일과 호출부를 함께 갱신하세요.
 
@@ -122,8 +123,8 @@ fi
 | 환경 | 시작할 파일 | 설명 |
 | --- | --- | --- |
 | 웹 | [통합 CSS](skills/glassomui/assets/web/glassomui-all.css) · [JS](skills/glassomui/assets/web/glassomui.js) · [아이콘](skills/glassomui/assets/web/glassomui-icons.svg) | [웹 시작 가이드와 API](skills/glassomui/references/web.md) · 1-Link 디자인 시스템 키트, Tailwind 프리셋, WebGL 2 / Canvas 2D |
-| Android | [Java/AGSL](skills/glassomui/assets/native/android/GlassOptics.java) · [토큰](skills/glassomui/assets/native/android/GlassomTokens.java) | [앱 적용법](skills/glassomui/references/native.md#android) · `tokens.json` 동기화 상수 + AGSL 셰이더 |
-| SwiftUI | [Swift](skills/glassomui/assets/native/apple/GlassomUI.swift) · [Metal](skills/glassomui/assets/native/apple/GlassomUI.metal) · [토큰](skills/glassomui/assets/native/apple/GlassomTokens.swift) | [레이어 적용법](skills/glassomui/references/native.md#apple-플랫폼) · `tokens.json` 동기화 팔레트 + Metal 셰이더 |
+| Android | [Compose 키트](skills/glassomui/assets/native/android/GlassomComposeKit.kt) · [Scene](skills/glassomui/assets/native/android/GlassomScene.java) · [AGSL](skills/glassomui/assets/native/android/GlassOptics.java) · [토큰](skills/glassomui/assets/native/android/GlassomTokens.java) | [앱 적용법](skills/glassomui/references/native.md#android-jetpack-compose-공식-키트--views) · 3-텍스처 자동 씬 빌더 + Compose 공식 키트 + AGSL 셰이더 |
+| SwiftUI | [SwiftUI 키트](skills/glassomui/assets/native/apple/GlassomSwiftUIKit.swift) · [Swift](skills/glassomui/assets/native/apple/GlassomUI.swift) · [Metal](skills/glassomui/assets/native/apple/GlassomUI.metal) · [토큰](skills/glassomui/assets/native/apple/GlassomTokens.swift) | [레이어 적용법](skills/glassomui/references/native.md#apple-플랫폼) · `tokens.json` 동기화 공식 키트 + Metal 셰이더 |
 | 자체 렌더러 | [GLSL](skills/glassomui/assets/native/glsl/glass.frag) | [광학 규격과 회귀 검사](skills/glassomui/references/optics.md) · OpenGL ES 3.0과 WebGL 2 |
 
 웹에서는 앱이 직접 제공하는 배경 이미지, 캔버스 또는 그리기 함수를 읽습니다. 다른 창이나 임의의 DOM 전체를 캡처하지 않습니다. 글자와 이벤트는 원래 요소에 남습니다. 동작 줄이기, 투명도 줄이기, 강제 색상 설정을 우선합니다.
@@ -155,13 +156,14 @@ python3 skills/glassomui/scripts/sync_tokens.py --check
 node skills/glassomui/scripts/check.mjs
 node skills/glassomui/scripts/check-ui.mjs GlassomUI-Catalog.html
 node skills/glassomui/scripts/check-ui.mjs GlassomUI.html
+node skills/glassomui/scripts/check-native.mjs <android-or-ios-src-dir>
 node tools/prism.mjs GlassomUI-Prism.html prism-shots
 ```
 
 [렌즈 비교 도구](tools/prism.mjs)는 같은 위치에서 세 모양을 캡처하고 키보드, 탭, 테마, 사진 변경과 대체 렌더러를 점검합니다. [앱](tools/capture.mjs)과 [갤러리](tools/gallery.mjs) 촬영 도구는 예제의 버튼, 키보드와 마우스 입력으로 장면을 만듭니다. [앱](tools/encode.sh)과 [갤러리](tools/encode-gallery.sh) 인코딩 도구는 브라우저 프레임을 WebP와 무음 MP4로 묶습니다. 영상은 일정한 간격으로 샘플링한 결과이며 기기의 실시간 성능 측정치는 아닙니다.
 
 - [자동 검사](skills/glassomui/scripts/check.mjs)는 색 분산을 꺼도 남는 굴절, 광원 이동, 단색의 중립성, 손잡이 경계, 터치 입력, 화면 맞춤과 접근성 설정 복원을 확인합니다.
-- 3.2 앱 예제와 Prism은 Windows Chrome 159(WebGL 2 및 Canvas 2D 폴백)에서 `check.mjs`, `prism.mjs`, `measure.mjs` 및 독립 `glass.frag` WebGL 2 컴파일로 확인했습니다. 실물 Android·iPhone, Safari, Android 에뮬레이터, Xcode의 SwiftUI·Metal 빌드는 이번 검증 범위에 포함되지 않았습니다.
+- 3.4 웹(Vanilla · Tailwind)과 Prism·GLSL은 Windows Chrome 159(WebGL 2 및 Canvas 2D 폴백)에서, Android(`GlassomTokens` · `GlassOptics` · `GlassomScene`)는 JDK 21 + Android SDK 36 컴파일 및 실구동 Android API 36 에뮬레이터에서 하드웨어 AGSL 실행까지 확인했습니다. Xcode의 SwiftUI·Metal 실물 빌드는 Apple 환경에서 추후 확인합니다.
 
 ### 내 화면의 성능 재기
 
