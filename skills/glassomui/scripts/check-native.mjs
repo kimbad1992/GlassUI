@@ -192,5 +192,5 @@ if (violations.length) {
   process.exit(1);
 }
 
-console.log(`OK. GlassomUI v3.5.0 native (${platform}) conformance passed across ${targetFiles.length} file(s) (${appFiles.length} app file(s) audited).`);
+console.log(`OK. GlassomUI v3.5.1 native (${platform}) conformance passed across ${targetFiles.length} file(s) (${appFiles.length} app file(s) audited).`);
 for (const w of warnings) console.warn('  [warn]', w);

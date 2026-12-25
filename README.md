@@ -16,7 +16,7 @@
 [카탈로그 열기](https://github.com/kimbad1992/GlassomUI/releases/latest/download/GlassomUI-Catalog.html) · [토큰 원천 (tokens.json)](skills/glassomui/tokens.json) · [웹 키트](skills/glassomui/assets/web/glassomui-kit.css) · [Android Compose 키트](skills/glassomui/assets/native/android/GlassomComposeKit.kt) · [SwiftUI 키트](skills/glassomui/assets/native/apple/GlassomSwiftUIKit.swift) · [표준 템플릿](skills/glassomui/templates)
 
 `3.5`는 전 플랫폼 디자인 시스템 키트에 **Prism 순수 크리스털 컨트롤 광학**과 **이중 겹침 2단 프로스티드 레이어링**을 정식 통합했습니다.
-- **2단 광학 레이어링 (`LocalGlassomLayerDepth` · `.xg-sheet`):** 기본 1중 카드·도크는 `22%` 초투명 리퀴드 글래스를 유지하고, 유리가 겹치는 최상단 요소(모달 시트 `+22%` / 카드 위 중첩 버튼 `+14%`)만 자동으로 `9.5dp/px` 프로스티드 글래스로 승격해 깊이감과 가독성을 동시에 확보합니다.
+- **2단 광학 레이어링 (`LocalGlassomLayerDepth` · `.xg-sheet`):** 기본 1중 카드·도크는 `22%` 초투명 리퀴드 글래스를 유지하고, 유리가 겹치는 최상단 요소(모달 시트 `+22%` / 카드 위 중첩 버튼 `+10%`)만 자동으로 `9.5dp/px` 프로스티드 글래스로 승격해 깊이감과 가독성을 동시에 확보합니다. `3.5.1`에서는 소형 원형·알약 버튼(`44~56dp`)에 크기 비례 `compactScale` 림 광학을 적용해 작은 버튼도 뿌연 흰 도넛 없이 맑은 크리스털 질감을 유지합니다.
 - **Prism Eclipse 크리스털 토글 (`GlassomSwitch` · `[data-xg-switch]`):** 불투명한 흰 "껍데기" 대신 반투명 사파이어(ON)/클리어(OFF) 크리스털 캡슐 안에서 Prism `selection()` 유리 칩이 `sin(π·t)` 탄성 신축 애니메이션으로 미끄러집니다.
 - **Prism 해석적 벡터 슬라이더 (`GlassomSlider` · `[data-xg-opacity]`):** `6.2dp/px` 얇은 벡터 레일을 오프스크린 블러 비트맵 없이 셰이더 역굴절 좌표 `q`에서 직접 평가해 0-할당 120fps와 면도날처럼 선명한 굴절·색수차를 구현합니다.
 - **틴트 리퀴드 글래스 CTA & Prism 활성 탭:** `GlassomButtonVariant.Primary`, 선택된 `GlassomChoicePill`, `.xg-btn--primary`는 광학 틴트 리퀴드 글래스로, 하단 도크 활성 탭(`GlassomPillNav` / `GlassomSegment`)은 Prism `Role.SELECTION` 크리스털 렌즈로 통일했습니다.
