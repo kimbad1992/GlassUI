@@ -80,3 +80,8 @@ button:active:not(#lens){filter:brightness(.85)}
 }
 .credit:not([href]){text-decoration:none}.credit:not([href]) svg{display:none}
 button:focus-visible,a:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+
+#album[data-xg-theme=light][data-xg-render=lens] :is(mark,.caption>[aria-live],#message) {
+  color:#fff;
+  text-shadow:0 1px 3px #041327,0 1px 10px #041327cc,0 0 1px #041327;
+}

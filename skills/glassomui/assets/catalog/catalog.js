@@ -161,7 +161,7 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { toast.hidden = true; }, 2600);
   }
-  $('#cat-toast-btn').onclick = () => showToast('GlassomUI 3.3 공식 토스트 (.xg-toast)');
+  $('#cat-toast-btn').onclick = () => showToast('GlassomUI 4.0.0 · 알림 예제');
   $('#cat-form').onsubmit = e => {
     e.preventDefault();
     const input = e.currentTarget.querySelector('input');

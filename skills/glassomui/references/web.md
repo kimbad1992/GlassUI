@@ -1,4 +1,4 @@
-# 웹에서 시작하기 (GlassomUI 3.5 디자인 시스템)
+# 웹에서 시작하기 (GlassomUI 4.0.0 디자인 시스템)
 
 [디자인 시스템 카탈로그](../assets/catalog/index.html)에서 모든 공식 토큰과 `.xg-*` 컴포넌트를 실시간으로 확인할 수 있고, [독립 앱 예제](../assets/demo/index.html)는 홈·할 일·빛 실험·설정·풍경 화면을 포함한다. [웹 번들](../assets/web/)은 외부 패키지와 네트워크 없이 동작한다.
 
@@ -10,8 +10,8 @@
 python3 scripts/export.py catalog ../GlassomUI-Catalog.html
 python3 scripts/export.py demo ../glassomui-demo.html
 python3 scripts/export.py prism ../GlassomUI-Prism.html
+python3 scripts/export.py templates ../glass-example
 python3 scripts/export.py web ../glass-example/glass
-python3 scripts/export.py templates ../glass-example/templates
 python3 scripts/export.py fonts ../glass-example/fonts
 ```
 
@@ -68,7 +68,7 @@ python3 scripts/export.py fonts ../glass-example/fonts
 
 같은 HTML을 두 가지 유리로 그린다. 기본값은 `prism`이고, 스타일을 정하지 않은 앱의 화면은 달라지지 않는다.
 
-![같은 화면을 어두운 도시와 밝은 숲길 위에서 Prism과 Dew로 그린 네 장](images/styles.webp)
+![같은 화면을 어두운 도시와 밝은 숲 위에서 Prism과 Dew를 50%로 맞춰 그린 네 장](images/styles.webp)
 
 | | Prism (기본) | Dew |
 | --- | --- | --- |
@@ -110,7 +110,7 @@ ui.update({style: 'dew'});               // 곧바로 바꾼다
 Tailwind v3는 기본적으로 레이어가 없는 Preflight를 출력하므로, `tailwind.config.js`에 `presets: [require('./glass/glassomui-tailwind.preset.js')]`와 `corePlugins: { preflight: false }`를 두거나 `@tailwind base`를 `@layer base { ... }`로 감싼다.
 
 ### 모달 시트 & 초기 사진 배경 연결 패턴
-- `<dialog class="xg-sheet" data-xg-float>`는 마운트 루트(`#app`)의 직계 형제로 두고 `sheet.showModal()` / `sheet.close()` 직후 `ui.refresh()`를 호출해 캔버스 좌표를 즉시 동기화한다. `3.5`부터 `.xg-sheet`와 `[data-xg-layer="frosted"]`는 WebGL 2의 기존 `SOFT` 밉맵(`lod 2.15`)을 재사용해 추가 GPU 패스 없이 자동으로 Layer 2 최상단 겹침 프로스티드(`+22%` 불투명도 · `9.5px` 서리)로 승격된다. 시트 내부의 닫기 버튼·불투명도 바에는 `data-xg-pane`을 중복 지정하지 않는다.
+- `<dialog class="xg-sheet" data-xg-float>`는 마운트 루트(`#app`)의 직계 자식으로 두고 `sheet.showModal()` / `sheet.close()` 직후 `ui.refresh()`를 호출해 캔버스 좌표를 즉시 동기화한다. `3.5`부터 `.xg-sheet`와 `[data-xg-layer="frosted"]`는 WebGL 2의 기존 `SOFT` 밉맵(`lod 2.15`)을 재사용해 추가 GPU 패스 없이 자동으로 Layer 2 최상단 겹침 프로스티드(`+22%` 불투명도 · `9.5px` 서리)로 승격된다. 시트 내부의 닫기 버튼·불투명도 바에는 `data-xg-pane`을 중복 지정하지 않는다.
 - 초기 사진 배경은 먼저 `GlassomUI.mount(root, {theme: 'dark', opacity: 22, background: 'azure'})`로 즉시 마운트한 뒤 `photo.decode().then(() => ui.update({background: photo}))`로 교체한다(네트워크/로컬 로딩 지연을 차단하지 않음).
 - `node scripts/check-ui.mjs <page.html>`는 로컬 HTML 경로를 자동으로 임시 `http://127.0.0.1` 서버로 열어 검증하므로, 로컬 이미지 배경과 외부 `glassomui-icons.svg` 참조도 `file://` CORS 제약 없이 그대로 검사된다.
 
@@ -131,7 +131,7 @@ python3 scripts/export.py gallery ../STILL.html
 python3 scripts/export.py gallery ../STILL-photos.html --photos ../photos
 ```
 
-첫 명령은 기본 일러스트 세 장을 담는다. **내 사진**은 현재 탭에서만 유지된다. 두 번째 명령은 `mountain.jpg`, `city.jpg`, `forest.jpg` 세 파일의 원본과 메타데이터를 HTML에 포함한다. 배포할 때는 공유할 수 있는 자료만 쓴다. 릴리스와 같은 원본이면 파일의 SHA-256을 대조해 촬영자와 링크를 붙인다. 다른 원본의 출처는 배포자가 표시한다.
+첫 명령은 [기본 사진](design.md#배경-사진) 세 장을 가로 4096픽셀 WebP로 담는다. **내 사진**은 현재 탭에서만 유지된다. 두 번째 명령은 `mountain.jpg`, `city.jpg`, `forest.jpg` 세 파일의 원본과 메타데이터를 HTML에 포함한다. 배포할 때는 공유할 수 있는 자료만 쓴다. 릴리스와 같은 원본이면 파일의 SHA-256을 대조해 촬영자와 링크를 붙인다. 다른 원본의 출처는 배포자가 표시한다.
 
 ## 연결 규약
 
@@ -173,13 +173,15 @@ ui.update({
 ui.invalidate();
 ```
 
+라이트 테마에서 유리 밖의 사진은 원래 명암을 유지한다. 유리판은 짙은 그늘을 먼저 밝히고 선택한 스타일의 굴절과 불투명도를 적용한다. 키트는 `data-xg-background="photo"`인 루트에서 사진 위에 직접 놓이는 제목과 빠른 제어에 그림자를 준다. 별도로 만든 글자는 어두운 숲과 밝은 하늘 위에서 각각 점검한다.
+
 사진과 캔버스는 중앙에 맞춰 채운다. `HTMLImageElement`, `HTMLCanvasElement`, `ImageBitmap`을 받을 수 있다. 다른 출처의 영상은 정식으로 교차 출처 읽기가 허용되는 경우에만 연결한다. 오류가 나면 기존 배경을 유지하거나 `ui.update({background:'graphite'})`로 복원한다. 루트의 `xg-error` 이벤트에서 그리기 오류를 확인할 수 있다. 콜백은 CSS 픽셀을 사용하며 비동기 처리를 끝낸 뒤 동기적으로 그린다.
 
 고정 UI 전체는 기본 모드가 적합하다. 페이지 일부만 쓰면 크기가 제한된 컨테이너에 `local:true`를 지정한다. 고정 캔버스의 조상에 별도의 transform, filter 또는 격리된 스크롤을 두는 경우 이 모드를 검토한다. 루트를 서로 중첩하지 않는다. 카드 안의 카드는 반투명 강조만 받는다. 떠 있는 시트는 같은 루트의 별도 형제로 둔다.
 
 React와 Vue 등에서는 클라이언트의 DOM 배치가 끝난 뒤 마운트하고, 라이브러리가 추가한 캔버스와 장식 노드를 재조정하지 않는 안정적인 래퍼를 사용한다. 목록의 키는 앱에서 관리한다. Shadow DOM, 다른 문서, 임의 웹뷰 또는 외부 iframe의 픽셀은 자동으로 읽지 않는다. 배경을 소유할 수 없으면 표준 브라우저 재질로 동작을 유지한다.
 
-## 스크롤과 테마 전환 (3.2.0 · 120fps / ≤ 10ms 파이프라인)
+## 스크롤과 테마 전환
 
 - WebGL 2는 화면 화소에서 직접 4도형(`slab`·`squircle`·`capsule`·`disk`) 광선의 출발점을 구하고, 카드의 평면 중앙은 2-tap `flat` 셰이더로 분리해 그린다. `SOFT`·`LIGHT` 텍스처에는 4레벨 하드웨어 밉맵을 1회 생성해 삼각함수 없는 `contourAt()` TIR 테두리 광도파관을 저비용으로 계산한다. 배경, 판의 평면, 곡면을 각각 한 번에 묶어 그리고 손잡이와 선택 렌즈의 굴절도 함께 그린다. 위치나 장면, 농도가 달라질 때만 장면 전체를 다시 그리고 정지한 화면에서는 멈춘다. Canvas 2D 대체 경로(`RasterLens`)도 동일한 4도형 `tracePane`과 `probeRim`으로 픽셀 정합을 맞춘다.
 - **프레임당 한 번의 스타일 계산과 범위를 좁힌 CSS 변수:** 한 프레임에 바꿀 스타일을 모두 쓴 뒤 좌표를 한 번에 읽는다. 등록 요소별 `borderRadius`·`visibility`·클라이언트 크기를 캐시해 스크롤·드래그 중 `getComputedStyle()`을 되풀이하지 않는다. 불투명도가 이어서 바뀌는 동안에는 `--xg-veil`, `--xg-frost`, `--xg-legibility`를 등록된 유리 요소에만 쓰고 루트에는 멈춘 뒤 한 번 쓴다. 손잡이를 누른 채 멈춰도 쓴다. `[data-xg-opacity]`에는 `contain: style`을 적용한다.

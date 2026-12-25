@@ -1,4 +1,4 @@
-/** GlassomUI 3.5 | 실제 배경, 굴절 유리, 전경을 별도 레이어에서 합성한다.
+/** GlassomUI 4.0.0 | 실제 배경, 굴절 유리, 전경을 별도 레이어에서 합성한다.
  * 의존성과 네트워크 요청 없음. DOM이 준비된 뒤 GlassomUI.mount(root, options).
  * 공개 API와 적용 예시는 references/web.md 및 assets/demo/를 참조한다.
  */
@@ -1013,7 +1013,9 @@ const Wallpaper=(()=>{
     for(let i=0;i<raw.length;i+=4){
       const luma=Math.sqrt(.213*raw[i]**2+.715*raw[i+1]**2+.072*raw[i+2]**2);
       const level=light ? 255-luma : luma;
-      const target=level<=64 ? level : 64+34*(1-Math.exp((64-level)/53));
+      // 밝은 사진은 유리 안의 깊은 그늘만 들어 올린다. WebGL exposure와 같은 곡선.
+      const target=light ? (level<=108 ? level : 108+15*(1-Math.exp((108-level)/25)))
+                         : (level<=64 ? level : 64+34*(1-Math.exp((64-level)/53)));
       const tint=light ? 255 : 0;
       raw[i]=raw[i+1]=raw[i+2]=tint;
       raw[i+3]=level?255*(1-target/level):0;
@@ -1039,14 +1041,16 @@ const Wallpaper=(()=>{
       ctx.drawImage(source,(width-w)/2,(height-h)/2,w,h);
     }
   }
-  function draw(ctx,width,height,light,captureLight) {
+  function draw(ctx,width,height,light,captureSource) {
     original(ctx,width,height,light);
     if(!isPhoto(state.background))return;
-    captureLight?.(ctx.canvas);
-    const shade=ctx.createLinearGradient(0,0,0,Math.min(height*.4,190));
-    shade.addColorStop(.32,light?'#f2f6ff4c':'#05132771');
-    shade.addColorStop(1,light?'#f2f6ff20':'#0611243d');
-    ctx.fillStyle=shade;ctx.fillRect(0,0,width,height);
+    captureSource(ctx.canvas);
+    if(!light){
+      const shade=ctx.createLinearGradient(0,0,0,Math.min(height*.4,190));
+      shade.addColorStop(.32,'#05132771');
+      shade.addColorStop(1,'#0611243d');
+      ctx.fillStyle=shade;ctx.fillRect(0,0,width,height);
+    }
     balancePhoto(ctx,width,height,light);
   }
   // Canvas 2D에서 쓰는 원본·흐림·조명. WebGL 2는 같은 계산을 GPU에서 한다.
@@ -1062,7 +1066,10 @@ const Wallpaper=(()=>{
     let backdrop=surface,radiance=null;
     g.setTransform(width/w,0,0,height/h,0,0);
     // 명암 보정 전 저주파만 보존해 글자와 가는 무늬에 가짜 색이 생기지 않게 한다.
-    draw(g,w,h,light,dispersion?src=>{radiance=copyOf(diffuse(src,w,h,5.2,true))}:null);
+    draw(g,w,h,light,src=>{
+      if(light)backdrop=copyOf(src);
+      if(dispersion)radiance=copyOf(diffuse(src,w,h,5.2,true));
+    });
     if(balance&&!light){
       backdrop=copyOf(surface);
       balancePhoto(g,w,h,false);
@@ -1357,6 +1364,7 @@ const RasterLens=(()=>{
    const cd=Math.cos(drift),sd_=Math.sin(drift);
    const axDir=view.lx*cd-view.ly*sd_,ayDir=view.lx*sd_+view.ly*cd;
    const output=dst?dst.image.data:pix,alpha=dst?.rail?0:veil,shade=dst&&!dst.rail?dst.tint[3]:0;
+   const restoreLight=scene!==sharp&&!isLight();
    const field=paneField(r.width,r.height,radius,view);
    const edgeX=wide*.5-rad,edgeY=tall*.5-rad,opt={},rimInfo={};
    const mist=ramp(.22,1,veil)*.56,milk=[251,251,254],rgb=[0,0,0],soft=[0,0,0];
@@ -1406,7 +1414,7 @@ const RasterLens=(()=>{
          sample(blurred,soft,sx,sy);
          for(let c=0;c<3;c++)rgb[c]+=fog*(soft[c]-rgb[c]);
        }
-       if(scene!==sharp&&opt.slope>.16){
+       if(restoreLight&&opt.slope>.16){
          sample(scene,soft,sx,sy);
          const intensity=.65*ramp(.16,.88,opt.slope);
          for(let c=0;c<3;c++)rgb[c]+=intensity*(soft[c]-rgb[c]);
@@ -1565,6 +1573,18 @@ function damage(before,after,w,h,sx,sy){
  // 평면은 광선 셰이더와 분리해 모바일 GPU에서도 큰 판 전체에
  // 가장자리 조명 계산용 레지스터와 텍스처를 할당하지 않게 한다.
  // 유백색과 도크의 명암 보정은 곱하는 값과 더하는 값 하나씩으로 미리 합쳐 둔다.
+ // 밝은 테마의 사진은 유리 밖에서 원본을 그대로 읽는다. 투명 화소만 원래의 바탕색에 합성한다.
+ const barePhoto=`
+   if(bare>0.){
+     vec4 c=textureLod(bg,uv,0.);
+     if(c.a<1.){
+       vec2 axis=vec2(size.x*.9,size.y);
+       float t=clamp(dot(uv*size,axis)/dot(axis,axis)/.89,0.,1.);
+       c.rgb+=(1.-c.a)*mix(vec3(241.,247.,255.),vec3(186.,205.,228.),t)/255.;
+     }
+     outCol=vec4(c.rgb,1.);
+     return;
+   }`;
  const flat=`#version 300 es
  precision highp float;
  uniform vec4 frame,coat;
@@ -1576,7 +1596,7 @@ function damage(before,after,w,h,sx,sy){
  void main(){
    vec2 px=frame.xy+vec2(gl_FragCoord.x,grid.z-gl_FragCoord.y)*grid.xy;
    vec2 uv=px/size;
-   if(bare>0.){outCol=textureLod(bg,uv,0.);return;}
+   ${barePhoto}
    vec3 center=textureLod(photo,uv,0.).rgb;
    if(fog>0.)center=mix(center,textureLod(soft,uv,0.).rgb,fog);
    if(frostBoost>.001)center=mix(center,textureLod(soft,uv,2.15).rgb,clamp(frostBoost*.94,0.,.94));
@@ -1945,7 +1965,7 @@ function damage(before,after,w,h,sx,sy){
  ${dewTone}
  void main(){
    vec2 uv=(frame.xy+vec2(gl_FragCoord.x,grid.z-gl_FragCoord.y)*grid.xy)/size;
-   if(bare>0.){outCol=textureLod(bg,uv,0.);return;}
+   ${barePhoto}
    outCol=vec4(glassTone(textureLod(soft,uv,log2(max(1.,5.*big*mist*grain))).rgb,textureLod(deep,uv,0.).rgb,big),1.);
  }`;
  const dewFrag=`#version 300 es
@@ -2055,7 +2075,7 @@ function damage(before,after,w,h,sx,sy){
  }
  vec3 shaded(vec3 c){
    vec4 veil=mix(top,bottom,clamp((uv.y*size.y/min(size.y*.4,190.)-.32)/.68,0.,1.));
-   return photo>0.?mix(c,veil.rgb,veil.a):c;
+   return photo>0.&&light==0.?mix(c,veil.rgb,veil.a):c;
  }`;
  // 확대는 Catmull-Rom으로 잇고, 축소는 같은 곡선을 출력 화소의 폭만큼 넓혀 빠지는 화소가 없게 한다.
  const resample=`#version 300 es
@@ -2107,7 +2127,8 @@ function damage(before,after,w,h,sx,sy){
    c=shaded(c/16.);
    float level=255.*sqrt(dot(c*c,vec3(.213,.715,.072)));
    if(light>0.)level=255.-level;
-   float target=level<=64.?level:64.+34.*(1.-exp((64.-level)/53.));
+   float target=light>0. ? (level<=108.?level:108.+15.*(1.-exp((108.-level)/25.)))
+                         : (level<=64.?level:64.+34.*(1.-exp((64.-level)/53.)));
    outCol=vec4(level>0.?1.-target/level:0.);
  }`;
  const grade=source+`
@@ -2251,8 +2272,8 @@ function damage(before,after,w,h,sx,sy){
      gl.uniform1f(step.photo,photo?1:0);
      gl.uniform3f(step.near,...rgb(light?'#f1f7ff':'#162538'));
      gl.uniform3f(step.far,...rgb(light?'#bacde4':'#303951'));
-     gl.uniform4f(step.top,...rgb(light?'#f2f6ff':'#051327'),(light?76:113)/255);
-     gl.uniform4f(step.bottom,...rgb(light?'#f2f6ff':'#061124'),(light?32:61)/255);
+     gl.uniform4f(step.top,...rgb('#051327'),113/255);
+     gl.uniform4f(step.bottom,...rgb('#061124'),61/255);
      extra?.(step);
      gl.drawArrays(gl.TRIANGLES,0,3);
    }
@@ -2743,7 +2764,7 @@ function damage(before,after,w,h,sx,sy){
      if(gl){
        const env=prepareScene(width,height,light,limit);
        gl.useProgram(base.program);
-       gl.uniform1i(base.bg,limit?RAW:PHOTO);
+       gl.uniform1i(base.bg,limit||(light&&Wallpaper.hasImage)?RAW:PHOTO);
        gl.uniform2f(base.size,w,h);
        gl.useProgram(loc.program);
        gl.uniform2f(loc.size,w,h);
@@ -3119,6 +3140,7 @@ function unregister(entry) {
 function syncOptions() {
   noticed(looks.takeRecords());
   assign(root,'data-xg-theme',isLight()?'light':'dark');
+  assign(root,'data-xg-background',Wallpaper.hasImage?'photo':'paint');
   if(!enabledMotion())cancelWave?.();
   assign(root,'data-xg-motion',enabledMotion()?'on':'off');
   assign(root,'data-xg-contrast',state.contrast?'more':'normal');
@@ -3257,7 +3279,7 @@ function destroy() {
   for(const item of items.values())unregister(item);
   cancelAnimationFrame(scheduled);cancelAnimationFrame(requested);settle();release();
   renderer.dispose();surfaceCanvas.remove();
-  for(const name of ['Root','Style','Motion','Theme','Tone','Engine','Render','Contrast',''])delete root.dataset['xg'+name];
+  for(const name of ['Root','Style','Motion','Theme','Background','Tone','Engine','Render','Contrast',''])delete root.dataset['xg'+name];
   for(const [name,value,priority] of properties){
     if(value)root.style.setProperty(name,value,priority);else root.style.removeProperty(name);
   }
@@ -3384,5 +3406,5 @@ try {
 } catch(error) {destroy();throw error}
 return api;
 }
-global.GlassomUI=Object.freeze({mount,version:'3.5.1'});
+global.GlassomUI=Object.freeze({mount,version:'4.0.0'});
 })(window);

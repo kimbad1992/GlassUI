@@ -1,4 +1,4 @@
-/* GlassomUI 3.5.0 Official UI Component Kit
+/* GlassomUI 4.0.0 Official UI Component Kit
  * Scoped inside @layer glassomui.kit — zero global tag resets outside .xg-shell.
  * Combine with glassomui-tokens.css + glassomui.css (or load glassomui-all.css).
  */
@@ -59,6 +59,17 @@
   }
   [data-xg-theme=light] :where(.xg-topbar h1, .xg-section-title, .xg-quick-btn) {
     text-shadow: 0 1px 4px #fff6;
+  }
+
+  /* Shadows protect the labels on the actual photo, outside the glass. */
+  [data-xg-theme=light][data-xg-background=photo][data-xg-render=lens]
+    :where(.xg-topbar h1, .xg-section-title, .xg-quick-btn):where(:not([data-xg-pane] *, [data-xg-float] *)) {
+    color: #fff;
+    text-shadow: 0 1px 3px #041327, 0 1px 8px #041327cc, 0 0 1px #041327;
+  }
+  [data-xg-theme=light][data-xg-background=photo] .xg-quick-btn:not([aria-pressed=true]) .xg-quick-tile {
+    color: var(--xg-ink);
+    text-shadow: none;
   }
 
   /* ── 2. Icon System ────────────────────────────────────────────────────── */

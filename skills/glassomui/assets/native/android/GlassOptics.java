@@ -10,7 +10,7 @@ import android.os.Build;
 import android.util.Log;
 
 /**
- * GlassomUI 3.5 Hardware-Accelerated Optical Engine for Android (API 33+ AGSL RuntimeShader).
+ * GlassomUI 4.0.0 Hardware-Accelerated Optical Engine for Android (API 33+ AGSL RuntimeShader).
  *
  * Supports:
  * 1. 4-shape full-body liquid-glass refraction (Slab, Squircle, Capsule, Circle) + TIR rim waveguides.
@@ -69,7 +69,7 @@ public final class GlassOptics {
     }
 
     /**
-     * Full GlassomUI 3.5 surface draw supporting 2-tier frosted layering (frostLevel 0..1)
+     * Full GlassomUI 4.0.0 surface draw supporting 2-tier frosted layering (frostLevel 0..1)
      * and Optical Tinted Liquid Glass (tintColor + tintAlpha 0..1).
      * Radius in canvas pixels (0 = full capsule). Foreground labels come after draw().
      */

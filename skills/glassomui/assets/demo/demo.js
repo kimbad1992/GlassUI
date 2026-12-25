@@ -73,12 +73,12 @@ function notify(message){
   const notice=$('#notice');notice.textContent=message;notice.hidden=false;
   clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>notice.hidden=true,3000);
 }
-function syncPreferences(from){
+function syncPreferences(from,style=glass.style){
   // Dew에는 색 분산이 없다.
-  const gray=route==='lens'&&glass.style==='prism'&&$('#spectrum').getAttribute('aria-checked')==='false';
+  const gray=route==='lens'&&style==='prism'&&$('#spectrum').getAttribute('aria-checked')==='false';
   const options=posterOpen()?{theme:'dark',contrast,motion,background:picture}:
     {theme,contrast:contrast||gray,motion,background:selectedScene()};
-  if(from instanceof Element)glass.transition(options,from);
+  if(from instanceof Element)glass.transition({...options,style},from);
   else glass.update(options);
   toggle($('#motion'),motion);toggle($('#contrast'),contrast);
   $('#spectrum').disabled=contrast||fixed.matches;
@@ -103,7 +103,7 @@ function syncStyle(){
 }
 all('[data-style]').forEach(button=>button.onclick=()=>{
   if(button.dataset.style===glass.style)return;
-  glass.transition({style:button.dataset.style},button);syncPreferences();
+  syncPreferences(button,button.dataset.style);
 });
 function syncThemeButton(){
   icon($('#theme'),theme==='dark'?'sun':'moon');

@@ -24,7 +24,7 @@ const catalogue=surfaces.map((src,i)=>{
   scenes[i].style.backgroundImage='url('+src+')';
   return im;
 });
-const names=['도시','설산','숲길','내 사진'];
+const names=['도시','설산','숲','내 사진'];
 let model={wall:0,dark:0,opacity:50,tab:0,power:[true,false,false],separate:true,form:0};
 let g=null,revision=1,changed=true,ready=false,renderer=null,lost=false,context=null;
 let t=0,tab=0,stretch=0,popup=0,modal=false,frameId=0,shadow=null;

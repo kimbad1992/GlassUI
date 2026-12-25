@@ -1,4 +1,4 @@
-// GlassomUI 3.5 Official SwiftUI Design System Component Kit
+// GlassomUI 4.0.0 Official SwiftUI Design System Component Kit
 // Mirrors glassomui-kit.css (Web) and GlassomComposeKit.kt (Android) 1:1.
 // Supports 2-tier frosted layering (glassomLayerDepth), Prism Eclipse crystal toggle,
 // Prism analytical crystal slider, and Optical Tinted Liquid Glass CTAs.

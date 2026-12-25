@@ -13,8 +13,9 @@ const target=resolve(process.argv[3]);
 mkdirSync(target);
 const example=fileURLToPath(new URL('../skills/glassomui/assets/demo/wallpapers/forest.webp',import.meta.url));
 const browser=await chromium.launch({
+  headless:process.env.HEADED!=='1',
   executablePath:process.env.CHROMIUM_PATH||undefined,
-  args:['--disable-background-networking','--disable-dev-shm-usage','--host-resolver-rules=MAP * ~NOTFOUND']
+  args:[...JSON.parse(process.env.EXTRA_FLAGS||'[]'),'--disable-background-networking','--disable-dev-shm-usage','--host-resolver-rules=MAP * ~NOTFOUND']
 });
 const issues=[];
 // Each frame is a screenshot after a real pointer move. Exercise the same

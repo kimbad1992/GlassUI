@@ -33,7 +33,7 @@ squircle = smoothstep(0.30, 0.62, ratio) × (1 − smoothstep(0.78, 0.96, ratio)
 ray      = mix(mix(capsule, sphere, disk), cardOrSquircle, slab)
 ```
 
-1. **사각형 카드 (`slab`, 길쭉하거나 작은 반경)**: 중앙 평면 가독성과 120fps `flat` 고속 경로를 유지하면서도 굴절이 얇은 테두리에만 갇히지 않고 내부로 깊고 부드럽게 이어지도록 설계한다. 직선 변은 `bEdge = clamp(0.72r + 22, 28, 46)`, `lip = 0.95`, `pExp = 1.44`, `cap = 0.38`로, 네 모서리(`corner = 2|m.x m.y|`)는 `bCorner = clamp(0.96r + 26, 38, 56)`, `lip = 1.30`, `pExp = 1.34`, `cap = 0.48`로 매끄럽게 깊이를 확장해 접힘(swirl) 없이 건축적인 3D 유리 두께감을 만든다.
+1. **사각형 카드 (`slab`, 길쭉하거나 작은 반경)**: 중앙 평면 가독성과 `flat` 고속 경로를 유지하면서도 굴절이 얇은 테두리에만 갇히지 않고 내부로 깊고 부드럽게 이어지도록 설계한다. 직선 변은 `bEdge = clamp(0.72r + 22, 28, 46)`, `lip = 0.95`, `pExp = 1.44`, `cap = 0.38`로, 네 모서리(`corner = 2|m.x m.y|`)는 `bCorner = clamp(0.96r + 26, 38, 56)`, `lip = 1.30`, `pExp = 1.34`, `cap = 0.48`로 매끄럽게 깊이를 확장해 접힘(swirl) 없이 건축적인 3D 유리 두께감을 만든다.
 2. **스쿼클 (`squircle`, 정사각 둥근 타일)**: 전 구간 곡률(`bevel = min(0.90r, 50)`, `lip = 1.34`, `pExp = 1.32`, `cap = 0.54`)과 중앙부 연속 볼록 쿠션(`-0.085a × (1 − dot(v,v))`)을 결합해 보석처럼 팽팽하고 촉촉한 입체감을 만든다.
 3. **캡슐 / 알약 (`capsule`)**: 장축 끝단 가중치 `endCap = |dot(n, longAxis)|^1.5`로 원통 측면(`bFlank = min(0.95r, 50)`, `lip = 1.38`, `pExp = 1.38`, `cap = 0.54`)과 반원 끝단(`bEnd = min(r, 54)`, `lip = 1.28`, `pExp = 1.34`, `cap = 0.48` 및 중심 수렴 `0.065a × endCore × f(1 − 0.45f)`)을 연속 연결한다. 단축 전 높이에 걸친 실린더 볼록 굴절 `barrel = shortAxis × (sCoord × 0.115 × (1 − 0.34 sNorm)(1 − 0.55 endCap))`을 더해 수직선 S자 비틀림은 0으로 유지하면서 알약 내부까지 매끄럽게 3D 액체 유리 곡률을 확장한다.
 4. **원형 (`disk`)**: 반경 전체(`radNorm = length(a)/r`)에 걸친 풀-어퍼처 볼록 구면 돔(`domePull = 0.24 × min(r,72) × radNorm(1 − 0.28 radNorm²)`)과 360° 스넬 림 래핑(`meniscus(q, min(r, 56), 1.68, 1.32, 0.72)`)을 합쳐 중앙에서 외곽까지 일관된 수정구슬/물방울 굴절을 만든다.
@@ -55,7 +55,7 @@ m = sign(a) × smoothstep(0, 0.15, |v|) × rim / max(0.0001, length(rim))
 
 - **Prism `selection()` 선택 렌즈:** 하단 메뉴·세그먼트의 활성 렌즈는 폭 `min(0.8r, 16)`, 단조 `meniscus(f, b, 1.0, 1.75, 0.58)` + 중심 확대 `0.13a`로 굴절하며, **외곽 베벨은 맑게 비우고 중심부로 갈수록 은은히 밝아지는 역그라데이션(`norm = smoothstep(0.2, 8.0, d)`, `carry × (0.43 + 0.57 norm)`)과 `0.46px` 정밀 스페큘러 헤어라인**으로 불투명한 흰 "껍데기" 없이 순수 크리스털 질감을 유지한다.
 - **Prism Day/Night Eclipse 토글 스위치 (`drawPrismSwitch` / `glassomSwitch` / `[data-xg-switch]`):** 반투명 크리스털 캡슐(`60×31dp/pt/px`) 안에서 `selection()` 유리 칩이 `t ∈ [0, 1]` 동안 **`pulse = sin(π · t)` 탄성 신축(`+1.8px` 폭, `+0.35px` 높이)**으로 부드럽게 미끄러진다. ON은 반투명 사파이어(다크 시안), OFF는 맑은 클리어 캡슐이며 프리멀티플라이드 알파(`half4(base × cov, cov)`)로 외곽 헤일로 없이 안티앨리어싱한다.
-- **Prism 해석적 벡터 슬라이더 (`drawPrismSlider` / `glassomSlider` / `[data-xg-opacity]`):** 얇은 `6.2dp/pt/px` 진행 레일을 오프스크린 블러 비트맵 대신 셰이더 역굴절 좌표 `q = p − a × (0.24, 0.44) × peak(len / r)`에서 직접 벡터 평가(`railAt(q)`)해, 0-할당 120fps 성능과 면도날처럼 선명한 볼록 확대·미세 색수차(`±0.045a`)를 동시에 얻는다.
+- **Prism 해석적 벡터 슬라이더 (`drawPrismSlider` / `glassomSlider` / `[data-xg-opacity]`):** 얇은 `6.2dp/pt/px` 진행 레일을 오프스크린 블러 비트맵 대신 셰이더 역굴절 좌표 `q = p − a × (0.24, 0.44) × peak(len / r)`에서 직접 벡터 평가(`railAt(q)`)해, 볼록 확대와 미세한 색수차(`±0.045a`)를 함께 표현한다.
 - **2단 광학 레이어링 (이중 겹침 최상단 프로스티드):** 기본 1중 카드·도크는 `22%` 초투명 리퀴드 글래스(`frostLevel = 0`)를 유지하고, 유리 위에 유리가 겹치는 최상단 시트(`+22%`, `frostLevel = 0.90`) 및 카드 위 중첩 버튼(`+10%`, `frostLevel = 0.50`)만 외곽 베벨 굴절(`d < 1.2px`)을 살린 채 내부를 `9.5px` 프로스티드 글래스로 승격한다.
 - **틴트 리퀴드 글래스 CTA (`tintRgba`):** 주 액션 버튼·활성 요일 칩은 굴절 배경 휘도에 연동되는 반투명 광학 틴트(`rgb × (0.82 + 0.42 luma) + scene × 0.20`)와 외곽 코스틱 림으로 마감한다.
 

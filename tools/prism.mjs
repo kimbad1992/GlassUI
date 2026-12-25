@@ -10,8 +10,9 @@ const [input,target]=process.argv.slice(2);
 if(!target)throw Error('Usage: node tools/prism.mjs GlassomUI-Prism.html NEW_DIRECTORY');
 mkdirSync(target);
 const errors=[];
-const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,
-  args:['--disable-background-networking','--disable-dev-shm-usage','--host-resolver-rules=MAP * ~NOTFOUND']});
+const browser=await chromium.launch({
+  headless:process.env.HEADED!=='1',executablePath:process.env.CHROMIUM_PATH||undefined,
+  args:[...JSON.parse(process.env.EXTRA_FLAGS||'[]'),'--disable-background-networking','--disable-dev-shm-usage','--host-resolver-rules=MAP * ~NOTFOUND']});
 const url=pathToFileURL(resolve(input)).href;
 const queue=p=>p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
 async function open(width,height,dpr,software=false){

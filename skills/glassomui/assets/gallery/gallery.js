@@ -1,9 +1,12 @@
 'use strict';
-// The exporter can replace these three local illustrations with the credited photographs.
+// The exporter can replace these 4096px WebP photos with the original JPEG files.
 const scenes = [
-  {src:'../demo/wallpapers/alpine.webp',title:'Alpine',place:'MOUNTAINS'},
-  {src:'../demo/wallpapers/skyline.webp',title:'Skyline',place:'CITY'},
-  {src:'../demo/wallpapers/forest.webp',title:'Redwoods',place:'FOREST'}
+  {src:'../demo/wallpapers/alpine.webp',title:'Moraine Lake',place:'BANFF',by:'Farwestern',
+    url:'https://commons.wikimedia.org/wiki/File%3AMoraine_Lake_Panorama.jpg'},
+  {src:'../demo/wallpapers/skyline.webp',title:'Manhattan Bridge',place:'NEW YORK',by:'Luca Bravo',
+    url:'https://commons.wikimedia.org/wiki/File%3AManhattan_Bridge_sunset._%28Unsplash%29.jpg'},
+  {src:'../demo/wallpapers/forest.webp',title:'Redwoods',place:'CALIFORNIA',by:'Shawn Miller · Library of Congress',
+    url:'https://commons.wikimedia.org/wiki/File%3AGrove_of_redwood_trees_in_Redwood_National_and_State_Parks%2C_June_24%2C_2024.jpg'}
 ];
 
 const $=id=>document.getElementById(id);
@@ -39,7 +42,7 @@ async function select(index,origin,chosen) {
   if(scene.url)link.href=scene.url;
   else link.removeAttribute('href');
   link.querySelector('span').textContent=scene.by?'Photo by '+scene.by:
-    scene.bundled?'예시 사진':scene===personal?'이 기기에서만 표시됩니다':'예시 일러스트';
+    scene===personal?'이 기기에서만 표시됩니다':'예시 사진';
   tabs.forEach((t,i)=>t.setAttribute('aria-pressed',String(i===active)));
   $('message').textContent='';
   if(!ui){

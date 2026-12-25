@@ -90,7 +90,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * GlassomUI 3.5 Official Jetpack Compose Design System Kit.
+ * GlassomUI 4.0.0 Official Jetpack Compose Design System Kit.
  *
  * Assembly-First Lock:
  * - Wrap every screen in [GlassomBackdrop]. It automatically creates and binds [GlassomScene]
@@ -268,7 +268,7 @@ fun GlassomBackdrop(
 }
 
 /**
- * Binds real hardware-accelerated GlassOptics 3.5 AGSL refraction to any GlassomUI surface.
+ * Binds real hardware-accelerated GlassOptics AGSL refraction to any GlassomUI surface.
  * Automatically promotes nested panes ([LocalGlassomLayerDepth] > 0) to Layer 2 frosted glass
  * unless [frostLevel] is explicitly overridden, and supports Optical Tinted Liquid Glass via
  * [tintColor] + [tintAlpha].

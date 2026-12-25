@@ -20,8 +20,9 @@ const doc=join(target,'GlassomUI.html');
 execFileSync(process.env.PYTHON||'python3',[join(skill,'scripts/export.py'),'demo',doc]);
 const html=readFileSync(doc,'utf8');
 const browser=await chromium.launch({
+  headless:process.env.HEADED!=='1',
   executablePath:process.env.CHROMIUM_PATH||undefined,
-  args:['--disable-background-networking','--disable-dev-shm-usage','--host-resolver-rules=MAP * ~NOTFOUND']
+  args:[...JSON.parse(process.env.EXTRA_FLAGS||'[]'),'--disable-background-networking','--disable-dev-shm-usage','--host-resolver-rules=MAP * ~NOTFOUND']
 });
 const errors=[];
 const frame=async p=>p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
@@ -39,6 +40,7 @@ async function screen(width,height,dpr,clock=false){
   await p.waitForFunction(()=>!document.querySelector('#gallery').disabled);
   await frame(p);
   assert.equal(await p.locator('#app').getAttribute('data-xg-render'),'lens');
+  assert.equal(await p.locator('#app').getAttribute('data-xg-engine'),'webgl2');
   return p;
 }
 async function settle(p){

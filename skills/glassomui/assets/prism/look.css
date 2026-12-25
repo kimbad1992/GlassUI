@@ -16,7 +16,7 @@
   user-select:none;
   -webkit-user-select:none;
   -webkit-tap-highlight-color:transparent;
-  /* Canonical GlassomUI Design System token values (synced with tokens.json v3.3.0) */
+  /* Canonical GlassomUI Design System token values (see tokens.json) */
   --ink:#07121e;--detail:#152a42;--tonal:rgb(6 38 68 / .09);--line:rgb(27 42 62 / .15);--accent:#003873;--good:#007764;
   --plot1:#0047aa;--plot2:#4d2da3;--plot3:#005f52;--lens:rgba(255,255,255,.36);
   --opaque:#edf4fd;--veil:rgb(240 247 255 / .7);--p:50%;--slot:0;

@@ -114,7 +114,7 @@ private struct GlassomSwitchSurface: ViewModifier {
 
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, visionOS 1.0, *)
 public extension View {
-    /// Call on the complete opaque backdrop. Supports v3.5 Layer 2 frosted elevation (frostLevel)
+    /// Call on the complete opaque backdrop. Supports Layer 2 frosted elevation (frostLevel)
     /// and Optical Tinted Liquid Glass (tintColor + tintAlpha). Overlay labels afterwards.
     func glassomUI(in rect: CGRect, radius: CGFloat = 0, opacityPercent: Double = 50,
                    role: GlassomRole = .pane, darkInk: Bool = true,

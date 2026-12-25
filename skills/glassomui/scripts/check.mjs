@@ -267,6 +267,51 @@ async function incremental(mode,style) {
   await p.close();
 }
 
+// A light theme must keep the photo intact between panes. Only shadows seen
+// through glass need lifting. Cover the cached return path as well as transparent input.
+async function daylight(mode,style){
+  const p=await page(540,360,mode,style);
+  await p.goto('about:blank');
+  await p.addStyleTag({path:asset('glassomui.css')});
+  await p.addScriptTag({path:asset('glassomui.js')});
+  const test=await p.evaluate(()=>{
+    const root=document.createElement('main');
+    document.body.style.margin=0;document.body.append(root);
+    root.style.cssText='position:relative;width:540px;height:360px';
+    root.innerHTML='<div data-xg-pane style="position:absolute;left:140px;top:84px;width:260px;height:192px;border-radius:20px"></div>';
+    const photo=document.createElement('canvas'),probe=document.createElement('canvas');
+    photo.width=probe.width=540;photo.height=probe.height=360;
+    const ctx=photo.getContext('2d'),read=probe.getContext('2d',{willReadFrequently:true});
+    ctx.fillStyle='#123456';ctx.fillRect(0,0,540,360);
+    ctx.fillStyle='#4ac886';ctx.fillRect(430,0,110,360);
+    ctx.clearRect(0,280,95,80);
+    const ui=GlassomUI.mount(root,{local:true,background:photo,theme:'light',motion:false,opacity:22});
+    const sample=()=>{
+      ui.render();
+      read.drawImage(root.querySelector('.xg-surface'),0,0);
+      const at=(x,y)=>Array.from(read.getImageData(x,y,1,1).data);
+      return [at(34,22),at(482,306),at(270,180),at(42,310)];
+    };
+    const first=sample();
+    ui.update({theme:'dark'});ui.render();
+    ui.update({theme:'light'});
+    const again=sample(),engine=ui.engine,actual=ui.style;
+    ui.destroy();
+    return {first,again,engine,actual,leaked:root.hasAttribute('data-xg-background')};
+  });
+  await p.close();
+  if(test.engine==='basic'||(style==='dew'&&test.engine!=='webgl2'))return;
+  assert.equal(test.actual,style);
+  const [shade,sun,pane,hole]=test.first;
+  for(const [pixel,color] of [[shade,[18,52,86,255]],[sun,[74,200,134,255]]])
+    assert(pixel.every((c,i)=>Math.abs(c-color[i])<=2),'Photo washed out '+pixel);
+  assert(pane[1]>=125&&pane[1]<231,'Keep shadows legible under glass '+pane);
+  assert(hole[0]>180&&hole[2]>215&&hole[3]===255,'Transparent image lost its backing '+hole);
+  assert.deepEqual(test.again,test.first,'Re-entering light mode changed photo colors');
+  assert.equal(test.leaked,false);
+  console.log('Daylight',test.engine,test.actual,shade,sun,pane);
+}
+
 // Background import and floating panels, compared through rendered pixels only.
 async function scenes() {
   const p=await page(700,460);
@@ -1222,7 +1267,16 @@ async function demoFlow(width,height,mode='',style='') {
   }
   const choose=async()=>{
     if(!style)return;
-    await click('#settings');await click(`[data-style=${style}]`);
+    await click('#settings');
+    // Inspect the same event turn. An immediate update() would cancel this transition.
+    const wave=await q('[data-style="'+style+'"]').evaluate(button=>{
+      const root=document.querySelector('#app');
+      const expected=root.dataset.xgEngine==='webgl2'&&root.dataset.xgMotion==='on'&&
+        root.dataset.xgStyle!==button.dataset.style;
+      button.click();
+      return !expected||!!root.querySelector('.xg-previous');
+    });
+    assert(wave,'The demo must keep the style ripple until the next frame');
     assert.equal(await q('#app').getAttribute('data-xg-style'),style);
     assert.equal(await q(`[data-style=${style}]`).getAttribute('aria-pressed'),'true');
     await p.waitForFunction(()=>!document.querySelector('.xg-previous'));
@@ -1292,7 +1346,7 @@ async function demoFlow(width,height,mode='',style='') {
   }
   await p.mouse.up();
   await click('#next');
-  assert.equal(await q('#location').textContent(),'숲길');
+  assert.equal(await q('#location').textContent(),'숲');
   const from=await q('#wordmark').boundingBox();
   await p.keyboard.press('ArrowUp');
   assert((await q('#wordmark').boundingBox()).y<from.y);
@@ -1356,6 +1410,7 @@ try {
   await optics('');await optics('cpu');
   await incremental('');await incremental('cpu');
   await scenes();
+  await daylight('','prism');await daylight('cpu','prism');await daylight('','dew');
   await controls();
   await tint();
   await redraws();

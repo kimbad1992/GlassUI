@@ -58,7 +58,7 @@
           <div class="pg-scenes">
             <button type="button" aria-pressed="true" aria-label="도시"></button>
             <button type="button" aria-pressed="false" aria-label="설산"></button>
-            <button type="button" aria-pressed="false" aria-label="숲길"></button>
+            <button type="button" aria-pressed="false" aria-label="숲"></button>
             <button type="button" aria-label="내 사진 선택"><svg class="pg-icon" aria-hidden="true"><use href="#pg-plus"/></svg></button>
             <input type="file" accept="image/jpeg,image/webp,image/png,image/avif" class="pg-upload" hidden>
           </div>

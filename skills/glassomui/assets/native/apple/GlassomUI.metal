@@ -2,7 +2,7 @@
 #include <SwiftUI/SwiftUI_Metal.h>
 using namespace metal;
 
-// GlassomUI 3.5 Metal Optical Engine for SwiftUI (iOS 17+ / macOS 14+).
+// GlassomUI 4.0.0 Metal Optical Engine for SwiftUI (iOS 17+ / macOS 14+).
 // Apply to the current, opaque background layer before adding foreground labels.
 namespace xg {
     inline float sat(float x){return clamp(x,0.f,1.f);}
