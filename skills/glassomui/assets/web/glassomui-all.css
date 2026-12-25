@@ -279,7 +279,8 @@
   padding:0;border:0;background:none;border-radius:inherit;
 }
 [data-xg-opacity] input::-webkit-slider-thumb{
-  appearance:none;-webkit-appearance:none;width:var(--xg-knob);height:36px;border:none;background:none;
+  /* iOS Safari는 appearance를 꺼도 이 네모난 손잡이에 그림자를 남긴다. */
+  appearance:none;-webkit-appearance:none;width:var(--xg-knob);height:36px;border:none;background:none;box-shadow:none;
 }
 [data-xg-opacity] input::-moz-range-thumb{width:var(--xg-knob);height:36px;border:none;background:none}
 [data-xg-opacity] input::-moz-range-track,[data-xg-opacity] input::-moz-range-progress{background:none}
