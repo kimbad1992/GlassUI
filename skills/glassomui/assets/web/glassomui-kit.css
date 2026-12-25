@@ -1,4 +1,4 @@
-/* GlassomUI 3.3.0 Official UI Component Kit
+/* GlassomUI 3.5.0 Official UI Component Kit
  * Scoped inside @layer glassomui.kit — zero global tag resets outside .xg-shell.
  * Combine with glassomui-tokens.css + glassomui.css (or load glassomui-all.css).
  */
@@ -263,10 +263,14 @@
     cursor: pointer;
   }
   .xg-btn .xg-icon { font-size: 1.08em; }
+  /* Optical Tinted Liquid Glass primary CTA (luminous specular bevel + translucent depth) */
   .xg-btn--primary {
-    background: var(--xg-progress);
-    color: var(--xg-paper);
-    box-shadow: none;
+    background: color-mix(in srgb, var(--xg-progress) 84%, #ffffff 8%);
+    color: #ffffff;
+    box-shadow: inset 0 1px 1.2px rgb(255 255 255 / .62), inset 0 -1px 2px rgb(0 24 64 / .18), 0 4px 14px color-mix(in srgb, var(--xg-progress) 32%, transparent);
+  }
+  [data-xg-tone=light] .xg-btn--primary {
+    color: #041427;
   }
   .xg-btn--ink {
     background: var(--xg-ink);

@@ -1,15 +1,8 @@
 package dev.glassomui
 
-import android.graphics.Bitmap
-import android.graphics.BitmapShader
-import android.graphics.Canvas as AndroidCanvas
-import android.graphics.Paint as AndroidPaint
 import android.graphics.RectF
-import android.graphics.Shader
-import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -88,23 +81,26 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
- * GlassomUI 3.4 Official Jetpack Compose Design System Kit.
+ * GlassomUI 3.5 Official Jetpack Compose Design System Kit.
  *
  * Assembly-First Lock:
  * - Wrap every screen in [GlassomBackdrop]. It automatically creates and binds [GlassomScene]
- *   and [GlassOptics] (real hardware-accelerated AGSL RuntimeShader on API 33+).
- * - Assemble screens strictly from the official components below ([GlassomTopBar], [GlassomCard],
- *   [GlassomHeroBanner], [GlassomPillNav], [GlassomButton], [GlassomIconButton], [GlassomSegment],
- *   [GlassomChoicePill], [GlassomQuickTile], [GlassomSlider], [GlassomSwitch], [GlassomInputPill],
- *   [GlassomSheet], [GlassomRow], [GlassomMeter], [GlassomBadge]).
- * - Do NOT fake glassmorphism with Brush.linearGradient, Color.White.copy(alpha), or white inner
- *   borders, and never size interactive touch targets below 44.dp.
+ *   (sharp, mist, 9.5dp Layer 2 frosted, illumination) and [GlassOptics] (API 33+ AGSL RuntimeShader).
+ * - 2-Tier Optical Layering is automatic via [LocalGlassomLayerDepth]: Layer 1 base cards remain
+ *   crystal-clear (22%), while top-most overlapping sheets ([GlassomSheet]) and nested controls on
+ *   cards automatically elevate to silky frosted glass (+14..22%).
+ * - Controls use Prism Crystal Optics: [GlassomSwitch] (Prism Day/Night Eclipse capsule + spring-stretch
+ *   crystal thumb), [GlassomSlider] (zero-allocation analytical vector rail + crystal lens),
+ *   [GlassomPillNav] / [GlassomSegment] (Prism Role.SELECTION crystal lens), and Optical Tinted Liquid
+ *   Glass on [GlassomButtonVariant.Primary] & selected [GlassomChoicePill].
  */
 
 /** Allowed Brand Accent Slots (the ONLY color overrides permitted by GlassomUI). */
@@ -197,6 +193,8 @@ class GlassomBackdropState(
 
 val LocalGlassomPalette = compositionLocalOf { GlassomPalette.of(darkTheme = true) }
 val LocalGlassomBackdrop = compositionLocalOf<GlassomBackdropState?> { null }
+/** Automatic glass nesting depth: 0 = Layer 1 crystal clear, 1+ = Layer 2 top-most frosted elevation. */
+val LocalGlassomLayerDepth = compositionLocalOf { 0 }
 
 /**
  * Root backdrop container that renders the graded optical scene and automatically supplies live
@@ -247,6 +245,7 @@ fun GlassomBackdrop(
     CompositionLocalProvider(
         LocalGlassomPalette provides palette,
         LocalGlassomBackdrop provides state,
+        LocalGlassomLayerDepth provides 0,
         LocalContentColor provides palette.ink,
     ) {
         Box(
@@ -268,16 +267,22 @@ fun GlassomBackdrop(
 }
 
 /**
- * Binds real hardware-accelerated GlassOptics AGSL refraction to any GlassomUI surface.
- * Uses root-relative coordinates so every pane refracts the exact scene behind it.
+ * Binds real hardware-accelerated GlassOptics 3.5 AGSL refraction to any GlassomUI surface.
+ * Automatically promotes nested panes ([LocalGlassomLayerDepth] > 0) to Layer 2 frosted glass
+ * unless [frostLevel] is explicitly overridden, and supports Optical Tinted Liquid Glass via
+ * [tintColor] + [tintAlpha].
  */
 fun Modifier.glassomPane(
     radiusDp: Dp = GlassomTokens.RadiusDp.CARD_COMPACT.dp,
     role: GlassOptics.Role = GlassOptics.Role.PANE,
     opacityOverride: Int? = null,
     includeDarkTint: Boolean = true,
+    frostLevel: Float? = null,
+    tintColor: Color = Color.Transparent,
+    tintAlpha: Float = 0f,
 ): Modifier = composed {
     val state = LocalGlassomBackdrop.current
+    val depth = LocalGlassomLayerDepth.current
     val density = LocalDensity.current
     var originInRoot by remember { mutableStateOf(Offset.Zero) }
     val rect = remember { RectF() }
@@ -296,7 +301,13 @@ fun Modifier.glassomPane(
             val oy = originInRoot.y
             rect.set(ox, oy, ox + size.width, oy + size.height)
             val radPx = if (radiusDp >= 500.dp) 0f else with(density) { radiusDp.toPx() }
-            val op = opacityOverride ?: state.opacityPercent
+            val autoNested = frostLevel == null && depth > 0 && role == GlassOptics.Role.PANE && tintAlpha <= 0.001f
+            val resolvedFrost = frostLevel ?: if (autoNested) GlassomTokens.Optics.LAYER2_NESTED_FROST else 0f
+            val op = opacityOverride ?: if (autoNested) {
+                (state.opacityPercent + GlassomTokens.Optics.LAYER2_NESTED_BOOST).coerceAtMost(72)
+            } else {
+                state.opacityPercent
+            }
 
             drawIntoCanvas { canvas ->
                 val nc = canvas.nativeCanvas
@@ -308,12 +319,17 @@ fun Modifier.glassomPane(
                     rect,
                     radPx,
                     op,
+                    resolvedFrost,
+                    tintColor.toArgb(),
+                    tintAlpha,
                     role,
                     state.highContrast,
                     state.reduceTransparency,
                     !state.darkTheme,
                 )
-                if (includeDarkTint && role != GlassOptics.Role.SELECTION && role != GlassOptics.Role.KNOB) {
+                if (includeDarkTint && resolvedFrost < 0.25f && tintAlpha <= 0.001f &&
+                    role != GlassOptics.Role.SELECTION && role != GlassOptics.Role.KNOB
+                ) {
                     state.scene.drawReadabilityTint(nc, rect, radPx, op, state.highContrast)
                 }
                 nc.restore()
@@ -357,7 +373,7 @@ fun GlassomTopBar(
     }
 }
 
-/** Official 1-level Glass Card (.xg-card): 24dp mobile / 28dp tablet radius, no nested glass boxes. */
+/** Official Layer-1 Crystal Glass Card (.xg-card): 24dp mobile / 28dp tablet radius. Promotes nested controls to Layer 2 frosted. */
 @Composable
 fun GlassomCard(
     modifier: Modifier = Modifier,
@@ -367,15 +383,18 @@ fun GlassomCard(
 ) {
     val radius = if (compact) GlassomTokens.RadiusDp.CARD_COMPACT.dp else GlassomTokens.RadiusDp.CARD.dp
     val shape = RoundedCornerShape(radius)
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .glassomPane(radiusDp = radius, role = GlassOptics.Role.PANE)
-            .clip(shape)
-            .padding(contentPadding),
-        verticalArrangement = Arrangement.spacedBy(GlassomTokens.SpacingDp.S3.dp),
-        content = content,
-    )
+    val depth = LocalGlassomLayerDepth.current
+    CompositionLocalProvider(LocalGlassomLayerDepth provides (depth + 1)) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .glassomPane(radiusDp = radius, role = GlassOptics.Role.PANE, frostLevel = 0f)
+                .clip(shape)
+                .padding(contentPadding),
+            verticalArrangement = Arrangement.spacedBy(GlassomTokens.SpacingDp.S3.dp),
+            content = content,
+        )
+    }
 }
 
 /** Official Capsule Hero Status Banner (.xg-hero). */
@@ -389,36 +408,39 @@ fun GlassomHeroBanner(
     badge: @Composable () -> Unit,
 ) {
     val palette = LocalGlassomPalette.current
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 92.dp)
-            .glassomPane(radiusDp = GlassomTokens.RadiusDp.PILL.dp, role = GlassOptics.Role.PANE)
-            .clip(CircleShape)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        badge()
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = title,
-                color = palette.ink,
-                fontSize = GlassomTokens.TypographySp.TITLE.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = subtitle,
-                color = palette.muted,
-                fontSize = GlassomTokens.TypographySp.CAPTION.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (actionLabel != null && onAction != null) {
-            GlassomButton(text = actionLabel, onClick = onAction, variant = GlassomButtonVariant.Default)
+    val depth = LocalGlassomLayerDepth.current
+    CompositionLocalProvider(LocalGlassomLayerDepth provides (depth + 1)) {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .heightIn(min = 92.dp)
+                .glassomPane(radiusDp = GlassomTokens.RadiusDp.PILL.dp, role = GlassOptics.Role.PANE, frostLevel = 0f)
+                .clip(CircleShape)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            badge()
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    color = palette.ink,
+                    fontSize = GlassomTokens.TypographySp.TITLE.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    color = palette.muted,
+                    fontSize = GlassomTokens.TypographySp.CAPTION.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (actionLabel != null && onAction != null) {
+                GlassomButton(text = actionLabel, onClick = onAction, variant = GlassomButtonVariant.Default)
+            }
         }
     }
 }
@@ -428,7 +450,9 @@ enum class GlassomButtonVariant { Default, Primary, Ink, Ghost }
 /**
  * Official Locked Pill Button (.xg-btn):
  * - Guaranteed >= 44.dp touch target and full capsule radius.
- * - Primary uses solid palette.progress (NEVER arbitrary blue linear gradients).
+ * - Primary renders Optical Tinted Liquid Glass (refractive palette.progress + luminous specular rim)
+ *   inside [GlassomBackdrop], never arbitrary opaque CSS/Brush gradients.
+ * - Default buttons nested inside a card automatically render as Layer 2 silky frosted pills.
  */
 @Composable
 fun GlassomButton(
@@ -441,6 +465,9 @@ fun GlassomButton(
     leadingIcon: (@Composable () -> Unit)? = null,
 ) {
     val palette = LocalGlassomPalette.current
+    val backdrop = LocalGlassomBackdrop.current
+    val depth = LocalGlassomLayerDepth.current
+    val opticalReady = backdrop != null && !backdrop.reduceTransparency && enabled
     val bgColor = when (variant) {
         GlassomButtonVariant.Primary -> palette.progress
         GlassomButtonVariant.Ink -> palette.ink
@@ -453,12 +480,29 @@ fun GlassomButton(
         GlassomButtonVariant.Default, GlassomButtonVariant.Ghost -> palette.ink
     }
     val minH = GlassomTokens.SpacingDp.TOUCH_MIN.dp
+    val surfaceMod = when {
+        variant == GlassomButtonVariant.Primary && opticalReady -> Modifier.glassomPane(
+            radiusDp = GlassomTokens.RadiusDp.PILL.dp,
+            role = GlassOptics.Role.PANE,
+            opacityOverride = if (depth > 0) 26 else 18,
+            includeDarkTint = false,
+            frostLevel = if (depth > 0) 0.55f else 0.14f,
+            tintColor = palette.progress,
+            tintAlpha = if (depth > 0) 0.78f else 0.72f,
+        )
+        variant == GlassomButtonVariant.Default && opticalReady && depth > 0 -> Modifier.glassomPane(
+            radiusDp = GlassomTokens.RadiusDp.PILL.dp,
+            role = GlassOptics.Role.PANE,
+            includeDarkTint = false,
+        )
+        else -> Modifier.background(if (enabled) bgColor else bgColor.copy(alpha = 0.45f))
+    }
     Row(
         modifier = modifier
             .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier)
             .defaultMinSize(minWidth = minH, minHeight = minH)
+            .then(surfaceMod)
             .clip(CircleShape)
-            .background(if (enabled) bgColor else bgColor.copy(alpha = 0.45f))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -508,7 +552,7 @@ fun GlassomIconButton(
 
 /**
  * Official Choice Pill for preset durations, repeat days, missions, or filters:
- * Enforces >= 44.dp touch target, solid palette.progress active state (no gradients),
+ * Enforces >= 44.dp touch target, Optical Tinted Liquid Glass active state inside [GlassomBackdrop],
  * and subtle palette.tonal inactive state (no harsh outline boxes).
  */
 @Composable
@@ -520,14 +564,28 @@ fun GlassomChoicePill(
     circular: Boolean = false,
 ) {
     val palette = LocalGlassomPalette.current
+    val backdrop = LocalGlassomBackdrop.current
+    val depth = LocalGlassomLayerDepth.current
     val minTouch = GlassomTokens.SpacingDp.TOUCH_MIN.dp
-    val bg = if (selected) palette.progress else palette.tonal
     val fg = if (selected) (if (palette.isDark) Color(0xFF041427) else Color.White) else palette.ink
+    val pillBgMod = if (selected && backdrop != null && !backdrop.reduceTransparency) {
+        Modifier.glassomPane(
+            radiusDp = GlassomTokens.RadiusDp.PILL.dp,
+            role = GlassOptics.Role.PANE,
+            opacityOverride = if (depth > 0) 26 else 18,
+            includeDarkTint = false,
+            frostLevel = if (depth > 0) 0.55f else 0.14f,
+            tintColor = palette.progress,
+            tintAlpha = 0.78f,
+        )
+    } else {
+        Modifier.background(if (selected) palette.progress else palette.tonal)
+    }
     Box(
         modifier = modifier
             .then(if (circular) Modifier.size(minTouch) else Modifier.defaultMinSize(minWidth = minTouch, minHeight = minTouch))
+            .then(pillBgMod)
             .clip(CircleShape)
-            .background(bg)
             .semantics { this.selected = selected; this.role = Role.Tab }
             .clickable(onClick = onClick)
             .padding(horizontal = if (circular) 0.dp else 16.dp),
@@ -543,7 +601,7 @@ fun GlassomChoicePill(
     }
 }
 
-/** Official Segmented Control (.xg-segment): 44dp+ full capsule with smooth sliding selection pill. */
+/** Official Segmented Control (.xg-segment): 44dp+ full capsule with Prism Role.SELECTION crystal lens. */
 @Composable
 fun GlassomSegment(
     options: List<String>,
@@ -554,6 +612,7 @@ fun GlassomSegment(
 ) {
     if (options.isEmpty()) return
     val palette = LocalGlassomPalette.current
+    val backdrop = LocalGlassomBackdrop.current
     val safeIdx = selectedIndex.coerceIn(0, options.lastIndex)
 
     BoxWithConstraints(
@@ -561,25 +620,36 @@ fun GlassomSegment(
             .fillMaxWidth()
             .height(52.dp)
             .then(
-                if (onGlassSurface) Modifier.glassomPane(radiusDp = GlassomTokens.RadiusDp.PILL.dp, role = GlassOptics.Role.PANE)
+                if (onGlassSurface) Modifier.glassomPane(radiusDp = GlassomTokens.RadiusDp.PILL.dp, role = GlassOptics.Role.PANE, frostLevel = 0f)
                 else Modifier.background(palette.tonal, CircleShape)
             )
             .clip(CircleShape)
             .padding(4.dp),
     ) {
         val segW = maxWidth / options.size
-        val indicatorX by animateDpAsState(
-            targetValue = segW * safeIdx,
+        val animIdx by animateFloatAsState(
+            targetValue = safeIdx.toFloat(),
             animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
             label = "xg_seg_slide",
         )
+        val frac = abs(animIdx - animIdx.roundToInt()) * 2f
+        val stretch = sin(frac.coerceIn(0f, 1f) * PI).toFloat() * 8f
+        val lensMod = if (backdrop != null && !backdrop.reduceTransparency) {
+            Modifier.glassomPane(
+                radiusDp = GlassomTokens.RadiusDp.PILL.dp,
+                role = GlassOptics.Role.SELECTION,
+                includeDarkTint = false,
+            )
+        } else {
+            Modifier.background(if (palette.isDark) palette.highlight else Color.White.copy(alpha = 0.78f))
+        }
         Box(
             modifier = Modifier
-                .offset(x = indicatorX)
-                .width(segW)
+                .offset(x = (segW * animIdx) - (stretch * 0.5f).dp)
+                .width(segW + stretch.dp)
                 .fillMaxHeight()
-                .clip(CircleShape)
-                .background(if (palette.isDark) palette.highlight else Color.White.copy(alpha = 0.78f)),
+                .then(lensMod)
+                .clip(CircleShape),
         )
         Row(modifier = Modifier.fillMaxSize()) {
             options.forEachIndexed { idx, label ->
@@ -611,7 +681,7 @@ fun GlassomSegment(
     }
 }
 
-/** Official Floating Capsule Navigation Bar (.xg-nav): real Role.DOCK glass + sliding selection pill. */
+/** Official Floating Capsule Navigation Bar (.xg-nav): Layer 1 Role.DOCK glass + Prism Role.SELECTION crystal lens. */
 @Composable
 fun GlassomPillNav(
     items: List<Pair<String, @Composable () -> Unit>>,
@@ -621,6 +691,7 @@ fun GlassomPillNav(
 ) {
     if (items.isEmpty()) return
     val palette = LocalGlassomPalette.current
+    val backdrop = LocalGlassomBackdrop.current
     val safeIdx = selectedIndex.coerceIn(0, items.lastIndex)
 
     BoxWithConstraints(
@@ -629,23 +700,34 @@ fun GlassomPillNav(
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .fillMaxWidth()
             .height(64.dp)
-            .glassomPane(radiusDp = GlassomTokens.RadiusDp.PILL.dp, role = GlassOptics.Role.DOCK)
+            .glassomPane(radiusDp = GlassomTokens.RadiusDp.PILL.dp, role = GlassOptics.Role.DOCK, frostLevel = 0f)
             .clip(CircleShape)
             .padding(6.dp),
     ) {
         val tabW = maxWidth / items.size
-        val indicatorX by animateDpAsState(
-            targetValue = tabW * safeIdx,
+        val animIdx by animateFloatAsState(
+            targetValue = safeIdx.toFloat(),
             animationSpec = spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessMediumLow),
             label = "xg_nav_slide",
         )
+        val frac = abs(animIdx - animIdx.roundToInt()) * 2f
+        val stretch = sin(frac.coerceIn(0f, 1f) * PI).toFloat() * 10f
+        val lensMod = if (backdrop != null && !backdrop.reduceTransparency) {
+            Modifier.glassomPane(
+                radiusDp = GlassomTokens.RadiusDp.PILL.dp,
+                role = GlassOptics.Role.SELECTION,
+                includeDarkTint = false,
+            )
+        } else {
+            Modifier.background(if (palette.isDark) palette.highlight else Color.White.copy(alpha = 0.62f))
+        }
         Box(
             modifier = Modifier
-                .offset(x = indicatorX)
-                .width(tabW)
+                .offset(x = (tabW * animIdx) - (stretch * 0.5f).dp)
+                .width(tabW + stretch.dp)
                 .fillMaxHeight()
-                .clip(CircleShape)
-                .background(if (palette.isDark) palette.highlight else Color.White.copy(alpha = 0.62f)),
+                .then(lensMod)
+                .clip(CircleShape),
         )
         Row(modifier = Modifier.fillMaxSize()) {
             items.forEachIndexed { idx, (label, icon) ->
@@ -721,9 +803,9 @@ fun GlassomQuickTile(
 }
 
 /**
- * Official Glass Slider (.xg-opacity-bar / [GlassOptics.Role.KNOB]):
- * Renders the track into a dedicated BitmapShader and passes it through [GlassOptics.Role.KNOB]
- * so the progress bar visibly refracts and magnifies inside the moving glass thumb.
+ * Official Prism Analytical Crystal Slider (.xg-opacity-bar / [GlassOptics.drawPrismSlider]):
+ * Zero per-frame bitmap allocations — evaluates the thin 6.2dp vector rail directly at the
+ * refracted lens coordinate q in AGSL for razor-sharp 120fps crystal refraction.
  */
 @Composable
 fun GlassomSlider(
@@ -736,8 +818,6 @@ fun GlassomSlider(
     glassBarContainer: Boolean = true,
 ) {
     val palette = LocalGlassomPalette.current
-    val density = LocalDensity.current.density
-    val knobOptics = remember(density) { GlassOptics(density) }
     val fraction = ((value - valueRange.start) / (valueRange.endInclusive - valueRange.start).coerceAtLeast(1e-5f))
         .coerceIn(0f, 1f)
 
@@ -745,7 +825,7 @@ fun GlassomSlider(
         modifier
             .fillMaxWidth()
             .height(54.dp)
-            .glassomPane(radiusDp = GlassomTokens.RadiusDp.PILL.dp, role = GlassOptics.Role.PANE)
+            .glassomPane(radiusDp = GlassomTokens.RadiusDp.PILL.dp, role = GlassOptics.Role.PANE, frostLevel = 0f)
             .clip(CircleShape)
             .padding(horizontal = 18.dp)
     } else {
@@ -758,13 +838,10 @@ fun GlassomSlider(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(text = label, color = palette.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        GlassomRefractiveTrack(
+        GlassomPrismSliderTrack(
             fraction = fraction,
-            progressColor = palette.progress,
-            trackColor = palette.ink.copy(alpha = 0.22f),
-            backdropColor = if (palette.isDark) Color(0xFF15253E) else Color(0xFFE6EFFB),
-            darkInk = !palette.isDark,
-            knobOptics = knobOptics,
+            accentColor = palette.progress,
+            darkTheme = palette.isDark,
             onFractionChange = { f ->
                 onValueChange(valueRange.start + f * (valueRange.endInclusive - valueRange.start))
             },
@@ -781,28 +858,18 @@ fun GlassomSlider(
 }
 
 @Composable
-private fun GlassomRefractiveTrack(
+private fun GlassomPrismSliderTrack(
     fraction: Float,
-    progressColor: Color,
-    trackColor: Color,
-    backdropColor: Color,
-    darkInk: Boolean,
-    knobOptics: GlassOptics,
+    accentColor: Color,
+    darkTheme: Boolean,
     onFractionChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current.density
     val state = LocalGlassomBackdrop.current
-    val trackBmpHolder = remember { arrayOfNulls<Bitmap>(1) }
-    val knobRect = remember { RectF() }
-    val trackPaint = remember { AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG) }
+    val fallbackOptics = remember(density) { GlassOptics(density) }
+    val sliderRect = remember { RectF() }
     var trackOrigin by remember { mutableStateOf(Offset.Zero) }
-    val srcRect = remember { android.graphics.Rect() }
-    val dstRect = remember { RectF() }
-
-    DisposableEffect(Unit) {
-        onDispose { trackBmpHolder[0]?.recycle(); trackBmpHolder[0] = null }
-    }
 
     Canvas(
         modifier = modifier
@@ -825,68 +892,35 @@ private fun GlassomRefractiveTrack(
                 }
             },
     ) {
-        val w = size.width.roundToInt().coerceAtLeast(1)
-        val h = size.height.roundToInt().coerceAtLeast(1)
-        val knobW = 48f * density
-        val knobH = 32f * density
-        val trackH = 8f * density
-        val cy = h * 0.5f
-        val startX = knobW * 0.5f
-        val endX = (w - knobW * 0.5f).coerceAtLeast(startX + 1f)
-        val fillX = startX + (endX - startX) * fraction
-
-        // 1. Draw live backdrop slice + track onto offscreen bitmap so Role.KNOB refracts both smoothly
-        var bmp = trackBmpHolder[0]
-        if (bmp == null || bmp.width != w || bmp.height != h) {
-            bmp?.recycle()
-            bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            trackBmpHolder[0] = bmp
-        }
-        val tc = AndroidCanvas(bmp)
-        val bgBmp = state?.scene?.backdropBitmap
-        if (bgBmp != null && !bgBmp.isRecycled) {
-            val ox = trackOrigin.x.roundToInt().coerceIn(0, (bgBmp.width - 1).coerceAtLeast(0))
-            val oy = trackOrigin.y.roundToInt().coerceIn(0, (bgBmp.height - 1).coerceAtLeast(0))
-            srcRect.set(ox, oy, (ox + w).coerceAtMost(bgBmp.width), (oy + h).coerceAtMost(bgBmp.height))
-            dstRect.set(0f, 0f, w.toFloat(), h.toFloat())
-            tc.drawBitmap(bgBmp, srcRect, dstRect, null)
-        } else {
-            tc.drawColor(backdropColor.toArgb())
-        }
-        trackPaint.color = trackColor.toArgb()
-        tc.drawRoundRect(startX, cy - trackH * 0.5f, endX, cy + trackH * 0.5f, trackH * 0.5f, trackH * 0.5f, trackPaint)
-        trackPaint.color = progressColor.toArgb()
-        tc.drawRoundRect(startX, cy - trackH * 0.5f, fillX.coerceAtLeast(startX + trackH), cy + trackH * 0.5f, trackH * 0.5f, trackH * 0.5f, trackPaint)
-
-        val shader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-        if (Build.VERSION.SDK_INT >= 33) shader.setFilterMode(BitmapShader.FILTER_MODE_LINEAR)
-        knobOptics.setScene(shader, shader, shader)
-
-        // 2. Paint clean track on main canvas, then refractive Role.KNOB lens on top
+        @Suppress("UNUSED_VARIABLE")
+        val rev = state?.sceneRevision ?: 0
         drawIntoCanvas { canvas ->
             val nc = canvas.nativeCanvas
-            trackPaint.color = trackColor.toArgb()
-            nc.drawRoundRect(startX, cy - trackH * 0.5f, endX, cy + trackH * 0.5f, trackH * 0.5f, trackH * 0.5f, trackPaint)
-            trackPaint.color = progressColor.toArgb()
-            nc.drawRoundRect(startX, cy - trackH * 0.5f, fillX.coerceAtLeast(startX + trackH), cy + trackH * 0.5f, trackH * 0.5f, trackH * 0.5f, trackPaint)
-
-            val kx = (fillX - knobW * 0.5f).coerceIn(0f, (w - knobW).coerceAtLeast(0f))
-            knobRect.set(kx, cy - knobH * 0.5f, kx + knobW, cy + knobH * 0.5f)
-            knobOptics.draw(
+            val optics = state?.optics ?: fallbackOptics
+            val ox = if (state != null) trackOrigin.x else 0f
+            val oy = if (state != null) trackOrigin.y else 0f
+            sliderRect.set(ox, oy, ox + size.width, oy + size.height)
+            nc.save()
+            nc.translate(-ox, -oy)
+            optics.drawPrismSlider(
                 nc,
-                knobRect,
-                0f,
-                state?.opacityPercent ?: GlassomTokens.Optics.APP_OPACITY,
-                GlassOptics.Role.KNOB,
+                sliderRect,
+                fraction,
+                accentColor.toArgb(),
+                darkTheme,
                 state?.highContrast ?: false,
                 state?.reduceTransparency ?: false,
-                darkInk,
             )
+            nc.restore()
         }
     }
 }
 
-/** Official Glass Switch ([data-xg-switch]): 62x44dp touch area, palette.progress fill (no hardcoded blue). */
+/**
+ * Official Prism Day/Night Eclipse Crystal Switch ([data-xg-switch]):
+ * Translucent sapphire(ON)/clear(OFF) glass capsule with a sliding selection() crystal thumb
+ * driven by smooth spring animation and sin(pi * t) liquid stretch — zero opaque white shell.
+ */
 @Composable
 fun GlassomSwitch(
     checked: Boolean,
@@ -894,33 +928,51 @@ fun GlassomSwitch(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalGlassomPalette.current
+    val state = LocalGlassomBackdrop.current
+    val density = LocalDensity.current.density
+    val fallbackOptics = remember(density) { GlassOptics(density) }
+    val switchRect = remember { RectF() }
+    var switchOrigin by remember { mutableStateOf(Offset.Zero) }
     val pos by animateFloatAsState(
         targetValue = if (checked) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
-        label = "xg_switch",
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 260f),
+        label = "xg_prism_switch",
     )
-    Box(
+
+    Canvas(
         modifier = modifier
-            .size(width = 62.dp, height = GlassomTokens.SpacingDp.TOUCH_MIN.dp)
-            .clip(CircleShape)
+            .size(width = 72.dp, height = GlassomTokens.SpacingDp.TOUCH_MIN.dp)
+            .onGloballyPositioned { coords ->
+                if (state != null) switchOrigin = coords.positionInRoot() - state.rootOrigin
+            }
             .semantics { role = Role.Switch; selected = checked }
-            .clickable(onClick = { onCheckedChange(!checked) }),
-        contentAlignment = Alignment.CenterStart,
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = { onCheckedChange(!checked) },
+            ),
     ) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .size(width = 49.dp, height = 22.dp)
-                .clip(CircleShape)
-                .background(if (checked) palette.progress else Color(0xFF8291A5)),
-        )
-        Box(
-            modifier = Modifier
-                .offset { IntOffset((pos * 25.dp.toPx()).roundToInt(), 0) }
-                .size(width = 37.dp, height = 30.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.94f)),
-        )
+        @Suppress("UNUSED_VARIABLE")
+        val rev = state?.sceneRevision ?: 0
+        drawIntoCanvas { canvas ->
+            val nc = canvas.nativeCanvas
+            val optics = state?.optics ?: fallbackOptics
+            val ox = if (state != null) switchOrigin.x else 0f
+            val oy = if (state != null) switchOrigin.y else 0f
+            switchRect.set(ox, oy, ox + size.width, oy + size.height)
+            nc.save()
+            nc.translate(-ox, -oy)
+            optics.drawPrismSwitch(
+                nc,
+                switchRect,
+                pos,
+                palette.progress.toArgb(),
+                palette.isDark,
+                state?.highContrast ?: false,
+                state?.reduceTransparency ?: false,
+            )
+            nc.restore()
+        }
     }
 }
 
@@ -966,9 +1018,9 @@ fun GlassomInputPill(
 }
 
 /**
- * Official Translucent Liquid-Glass Modal Sheet (.xg-sheet):
- * Renders inside [GlassomBackdrop] using [GlassOptics.Role.DOCK] + 32dp radius so the sheet
- * genuinely refracts the live scene instead of becoming an opaque white Android dialog.
+ * Official Layer-2 Top-Most Overlapping Frosted Modal Sheet (.xg-sheet):
+ * Automatically elevates opacity (+22%, e.g. 22% -> 44%) and activates silky 9.5dp frosted glass
+ * ONLY on this top-most overlapping sheet while keeping underlying Layer 1 cards crystal-clear.
  */
 @Composable
 fun GlassomSheet(
@@ -980,6 +1032,9 @@ fun GlassomSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val palette = LocalGlassomPalette.current
+    val backdrop = LocalGlassomBackdrop.current
+    val sheetOpacity = ((backdrop?.opacityPercent ?: GlassomTokens.Optics.APP_OPACITY) +
+        GlassomTokens.Optics.LAYER2_OPACITY_BOOST).coerceAtMost(84)
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn() + slideInVertically(initialOffsetY = { it / 6 }),
@@ -1001,43 +1056,51 @@ fun GlassomSheet(
             contentAlignment = Alignment.Center,
         ) {
             val radius = GlassomTokens.RadiusDp.SHEET.dp
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {},
-                    )
-                    .glassomPane(radiusDp = radius, role = GlassOptics.Role.DOCK)
-                    .clip(RoundedCornerShape(radius))
-                    .padding(GlassomTokens.SpacingDp.CARD_PAD.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+            CompositionLocalProvider(LocalGlassomLayerDepth provides 1) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {},
+                        )
+                        .glassomPane(
+                            radiusDp = radius,
+                            role = GlassOptics.Role.DOCK,
+                            opacityOverride = sheetOpacity,
+                            includeDarkTint = false,
+                            frostLevel = GlassomTokens.Optics.LAYER2_FROST_STRENGTH,
+                        )
+                        .clip(RoundedCornerShape(radius))
+                        .padding(GlassomTokens.SpacingDp.CARD_PAD.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    Text(
-                        text = title,
-                        color = palette.ink,
-                        fontSize = GlassomTokens.TypographySp.TITLE.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    GlassomIconButton(
-                        contentDescription = "닫기",
-                        onClick = onDismiss,
-                        glassSurface = false,
-                        icon = closeIcon,
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = title,
+                            color = palette.ink,
+                            fontSize = GlassomTokens.TypographySp.TITLE.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        GlassomIconButton(
+                            contentDescription = "닫기",
+                            onClick = onDismiss,
+                            glassSurface = false,
+                            icon = closeIcon,
+                        )
+                    }
+                    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(palette.border))
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        content = content,
                     )
                 }
-                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(palette.border))
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                    content = content,
-                )
             }
         }
     }

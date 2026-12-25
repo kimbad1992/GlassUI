@@ -15,9 +15,9 @@ import android.os.Build;
 
 /**
  * Turnkey Android scene builder for GlassOptics (works with both Jetpack Compose and Android Views).
- * Generates and caches coordinate-matched sharp, mist (2.35dp), and illumination (5.2dp)
- * BitmapShaders with linear filtering and theme-calibrated exposure grading so real AGSL
- * refraction and TIR rim waveguides work out of the box without manual blur boilerplate.
+ * Generates and caches coordinate-matched sharp, mist (2.35dp), frosted (9.5dp for top-most Layer 2
+ * overlapping sheets/nested glass), and illumination (5.2dp) BitmapShaders with linear filtering
+ * and theme-calibrated exposure grading so real AGSL refraction works out of the box.
  */
 public final class GlassomScene {
     public enum Preset { AZURE, GRAPHITE, CRYSTAL, PASTEL }
@@ -25,9 +25,11 @@ public final class GlassomScene {
     private final float density;
     private Bitmap backdropBitmap;
     private Bitmap mistBitmap;
+    private Bitmap frostedBitmap;
     private Bitmap lightBitmap;
     private BitmapShader sharpShader;
     private BitmapShader mistShader;
+    private BitmapShader frostedShader;
     private BitmapShader lightShader;
     private int width;
     private int height;
@@ -106,10 +108,15 @@ public final class GlassomScene {
         finalizeShaders(base, base);
     }
 
-    /** Bind sharp, mist, and illumination shaders directly into GlassOptics. */
+    /** Bind sharp, mist, frosted (Layer 2), and illumination shaders directly into GlassOptics. */
     public void bindTo(GlassOptics optics) {
         if (optics == null || sharpShader == null || mistShader == null) return;
-        optics.setScene(sharpShader, mistShader, lightShader != null ? lightShader : mistShader);
+        optics.setScene(
+            sharpShader,
+            mistShader,
+            frostedShader != null ? frostedShader : mistShader,
+            lightShader != null ? lightShader : mistShader
+        );
     }
 
     /** Draw the graded backdrop aligned 1:1 with GlassOptics canvas coordinates. */
@@ -149,6 +156,8 @@ public final class GlassomScene {
     }
 
     public Bitmap getBackdropBitmap() { return backdropBitmap; }
+    public BitmapShader getSharpShader() { return sharpShader; }
+    public BitmapShader getFrostedShader() { return frostedShader; }
     public int getWidth() { return width; }
     public int getHeight() { return height; }
     public boolean isLightMode() { return lightMode; }
@@ -157,9 +166,11 @@ public final class GlassomScene {
     public void release() {
         sharpShader = null;
         mistShader = null;
+        frostedShader = null;
         lightShader = null;
         if (backdropBitmap != null) { backdropBitmap.recycle(); backdropBitmap = null; }
         if (mistBitmap != null) { mistBitmap.recycle(); mistBitmap = null; }
+        if (frostedBitmap != null) { frostedBitmap.recycle(); frostedBitmap = null; }
         if (lightBitmap != null) { lightBitmap.recycle(); lightBitmap = null; }
     }
 
@@ -173,6 +184,13 @@ public final class GlassomScene {
         int mistRad = Math.max(1, Math.round(GlassomTokens.Optics.SOFT_BLUR_DP * density * 0.5f));
         fastBlur3Pass(this.mistBitmap, mistRad);
 
+        // Layer 2 top-most overlapping frosted glass (9.5dp @ 0.25x resolution, ~4ms once)
+        int fw = Math.max(1, Math.round(width * 0.25f));
+        int fh = Math.max(1, Math.round(height * 0.25f));
+        this.frostedBitmap = Bitmap.createScaledBitmap(sharpBmp, fw, fh, true);
+        int frostRad = Math.max(2, Math.round(GlassomTokens.Optics.FROSTED_BLUR_DP * density * 0.25f));
+        fastBlur3Pass(this.frostedBitmap, frostRad);
+
         int lw = Math.max(1, Math.round(width * 0.25f));
         int lh = Math.max(1, Math.round(height * 0.25f));
         this.lightBitmap = Bitmap.createScaledBitmap(lightSrc, lw, lh, true);
@@ -181,6 +199,7 @@ public final class GlassomScene {
 
         this.sharpShader = makeLinearShader(this.backdropBitmap, 1f, 1f);
         this.mistShader = makeLinearShader(this.mistBitmap, (float) width / mw, (float) height / mh);
+        this.frostedShader = makeLinearShader(this.frostedBitmap, (float) width / fw, (float) height / fh);
         this.lightShader = makeLinearShader(this.lightBitmap, (float) width / lw, (float) height / lh);
     }
 

@@ -1,4 +1,4 @@
-/** GlassomUI 3.3 | 실제 배경, 굴절 유리, 전경을 별도 레이어에서 합성한다.
+/** GlassomUI 3.5 | 실제 배경, 굴절 유리, 전경을 별도 레이어에서 합성한다.
  * 의존성과 네트워크 요청 없음. DOM이 준비된 뒤 GlassomUI.mount(root, options).
  * 공개 API와 적용 예시는 references/web.md 및 assets/demo/를 참조한다.
  */
@@ -652,8 +652,11 @@ function mount(root, config={}) {
         ctx.fill();
       };
       if (switching) {
-        const width = 49, start=(w-width)/2;
-        fill(start,width,22,on?switchOn:'#8291a5');
+        const width = 60, start = (w - width) / 2;
+        ctx.save();
+        ctx.globalAlpha = on ? 0.66 : 0.36;
+        fill(start, width, 31, on ? switchOn : '#7b8ca2');
+        ctx.restore();
       }
       const out=ctx.getImageData(0,0,W,H);
       const src=sigma>.12?frost(canvas,sigma*scale):out.data.slice();
@@ -1362,13 +1365,14 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
  out vec4 outCol;
  uniform vec2 size;
  uniform sampler2D photo,soft,bg;
- uniform float radius,veil;
+ uniform float radius,veil,frostBoost;
  uniform vec4 tint;
  void main(){
    vec2 px=frame.xy+vec2(gl_FragCoord.x,grid.z-gl_FragCoord.y)*grid.xy;
    vec2 uv=px/size;
    if(radius<0.){outCol=texture(bg,uv);return;}
    vec3 center=mix(textureLod(photo,uv,0.).rgb,textureLod(soft,uv,0.).rgb,smoothstep(.22,1.,veil)*.56);
+   if(frostBoost>.001)center=mix(center,textureLod(soft,uv,2.15).rgb,clamp(frostBoost*.94,0.,.94));
    outCol=vec4(mix(mix(center,vec3(251.,251.,254.)/255.,veil),tint.rgb,tint.a),1.);
  }`;
  const frag=`#version 300 es
@@ -1380,7 +1384,7 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
  uniform vec4 rect;
  uniform vec2 size;
  uniform sampler2D photo,soft,environment;
- uniform float radius,pixel,veil,power,restoreLight,dock;
+ uniform float radius,pixel,veil,power,restoreLight,dock,frostBoost;
  uniform vec4 tint;
  uniform vec2 open;
  const vec3 LUMA=vec3(.224,.693,.083);
@@ -1535,6 +1539,7 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
    float depth=mix(min(34.,.92*radius),clamp(.65*radius+14.,18.,36.),slab);
    float frost=smoothstep(.22,1.,veil)*.56*smoothstep(.16,max(.5,depth),d);
    vec3 scene=frost>.001?mix(sharp,textureLod(soft,uv,0.).rgb,frost):sharp;
+   if(frostBoost>.001)scene=mix(scene,textureLod(soft,uv,2.15).rgb,clamp(frostBoost*mix(.32,.94,smoothstep(1.2,11.,d)),0.,.94));
    if(restoreLight>0. && slope>.16)
      scene=mix(scene,textureLod(environment,uv,0.).rgb,.65*smoothstep(.16,.88,slope));
    float finish=0.,bgBright=0.,sceneHot=0.,focus=0.,pastelGuard=1.;
@@ -1966,7 +1971,7 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
      for(const key of names)uniforms[key]=gl.getUniformLocation(program,key);
      return uniforms;
    }
-   const material=['rect','size','radius','photo','soft','bg','pixel','veil','power','environment','restoreLight','inset','frame','grid','dock','tint','open'];
+   const material=['rect','size','radius','photo','soft','bg','pixel','veil','power','environment','restoreLight','inset','frame','grid','dock','tint','open','frostBoost'];
    base=link(flat,material);
    loc=link(frag,material);
    rippleProg=link(rippleFrag,['prevTex','currTex','size','origin','radiusPx','preBlend'],cover);
@@ -2028,7 +2033,7 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
    gl.drawArrays(gl.TRIANGLE_STRIP,0,inset?10:4);
  }
  // 장면의 어느 영역을 몇 배로 그릴지 정한다. 두 셰이더는 항상 같은 값을 쓴다.
- function stage(x,y,width,height,pixel,dock=0,tint=[0,0,0,0]){
+ function stage(x,y,width,height,pixel,dock=0,tint=[0,0,0,0],frost=0){
    texel=pixel;
    for(const u of [base,loc]){
      gl.useProgram(u.program);
@@ -2038,11 +2043,12 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
      gl.uniform1f(u.pixel,pixel);
      gl.uniform1f(u.dock,dock);
      gl.uniform4f(u.tint,...tint);
+     gl.uniform1f(u.frostBoost,frost);
    }
  }
  // 떠 있는 판은 스크롤되는 글자를 가려야 하므로 자기 캔버스가 따로 필요하다.
  // 같은 텍스처로 이 캔버스의 왼쪽 위에 그린 뒤 GPU에서 옮긴다. 그 자리는 호출한 쪽이 복원한다.
- function paintDock({layer,x,y,width,height,rad,open},key,tint){
+ function paintDock({layer,x,y,width,height,rad,open,frosted},key,tint,baseVeil){
    const {width:cw,height:ch}=surfaceCanvas;
    const W=Math.max(1,Math.round(width*res)),H=Math.max(1,Math.round(height*res)),kx=W/width,ky=H/height;
    // 브라우저가 레이어를 물리 화소에 맞추므로 배경도 같은 화소에서 읽는다.
@@ -2050,10 +2056,13 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
    if(layer.width!==W)layer.width=W;
    if(layer.height!==H)layer.height=H;
    const g=layer.getContext('2d',{alpha:false});
+   const dockVeil=frosted?Math.min(.86,baseVeil+.22):baseVeil;
+   const dockFrost=frosted?.90:0;
+   for(const u of [base,loc]){gl.useProgram(u.program);gl.uniform1f(u.veil,dockVeil);}
    // 화면보다 긴 판도 배율을 낮추지 않고 화면 크기의 조각으로 나눠 그린다.
    for(let top=0;top<H;top+=ch)for(let left=0;left<W;left+=cw){
      const tw=Math.min(cw,W-left),th=Math.min(ch,H-top);
-     stage(x+left/kx,y+top/ky,cw/kx,ch/ky,Math.max(1/kx,1/ky),1,tint);
+     stage(x+left/kx,y+top/ky,cw/kx,ch/ky,Math.max(1/kx,1/ky),1,tint,dockFrost);
      gl.uniform2f(loc.open,...open);
      gl.enable(gl.SCISSOR_TEST);gl.scissor(0,ch-th,tw,th);
      rect(x,y,width,height,-1);
@@ -2062,6 +2071,7 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
      gl.disable(gl.BLEND);gl.disable(gl.SCISSOR_TEST);
      g.drawImage(surfaceCanvas,0,0,tw,th,left,top,tw,th);
    }
+   for(const u of [base,loc]){gl.useProgram(u.program);gl.uniform1f(u.veil,baseVeil);gl.uniform1f(u.frostBoost,0);}
    gl.uniform2f(loc.open,0,0);
    // 그리는 도중 컨텍스트를 잃었다면 빈 그림이다. 복구한 뒤 다시 그리게 둔다.
    if(!gl.isContextLost()){layer.dataset.at=key;assign(layer,'data-xg-painted','')}
@@ -2133,7 +2143,7 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
        }
        if(!entry.dockW||!entry.dockH)continue;
        docks.push({layer:entry.wash,x:r.left+entry.dockL,y:r.top+entry.dockT,width:entry.dockW,height:entry.dockH,
-         rad:entry.rad,open:entry.open});
+         rad:entry.rad,open:entry.open,frosted:el.classList.contains('xg-sheet')||el.dataset.xgLayer==='frosted'});
        continue;
      }
      if(entry.styleDirty||sizeChanged){
@@ -2204,11 +2214,11 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
      if(renderCPU)RasterLens.frame(surface,soft,ctx2,id,backdrop,radiance,true);
      const tint=[...(light?[243,249,255]:[7,21,42]).map(c=>c/255),shadeAlpha(light,veil,state.contrast)];
      for(const dock of docks){
-       const {layer,x,y,width,height,rad,open}=dock;
-       const at=[key,epoch,state.contrast,x,y,width,height,rad,open].join('/');
+       const {layer,x,y,width,height,rad,open,frosted}=dock;
+       const at=[key,epoch,state.contrast,x,y,width,height,rad,open,frosted?1:0].join('/');
        if(layer.dataset.at===at)continue;
-       if(renderGL)spoiled.push(paintDock(dock,at,tint));
-       else RasterLens.panel(dock,at,tint,res,veil,power);
+       if(renderGL)spoiled.push(paintDock(dock,at,tint,veil));
+       else RasterLens.panel(dock,at,tint,res,frosted?Math.min(.86,veil+.22):veil,power);
      }
    }
    const sameLayout=previous?.id===id&&body.length===previous.body.length&&body.every(({r,rad,el},i)=>{
@@ -2580,5 +2590,5 @@ try {
 } catch(error) {destroy();throw error}
 return api;
 }
-global.GlassomUI=Object.freeze({mount,version:'3.4.0'});
+global.GlassomUI=Object.freeze({mount,version:'3.5.0'});
 })(window);

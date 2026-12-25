@@ -144,7 +144,12 @@ for (const file of appFiles) {
         }
       }
 
-      // 6. Track unmanaged hardcoded hex colors outside GlassomBrandSlots
+      // 6. Discourage raw Material Switch/Slider when official Prism crystal GlassomSwitch/GlassomSlider exist
+      if (/\b(Switch|Slider)\s*\(/.test(line) && !/\bGlassom(Switch|Slider)\b/.test(line)) {
+        warnings.push(`${fileLabel}:${i + 1} Raw Material ${line.match(/\b(Switch|Slider)\b/)[1]} found — prefer Prism crystal GlassomSwitch / GlassomSlider for v3.5 optical unity.`);
+      }
+
+      // 7. Track unmanaged hardcoded hex colors outside GlassomBrandSlots
       if (!/GlassomBrandSlots/.test(ctx)) {
         for (const m of line.matchAll(/Color\s*\(\s*0x[0-9A-Fa-f]{8}\s*\)/g)) {
           hardcodedHexes.add(m[0]);
@@ -187,5 +192,5 @@ if (violations.length) {
   process.exit(1);
 }
 
-console.log(`OK. GlassomUI v3.4.0 native (${platform}) conformance passed across ${targetFiles.length} file(s) (${appFiles.length} app file(s) audited).`);
+console.log(`OK. GlassomUI v3.5.0 native (${platform}) conformance passed across ${targetFiles.length} file(s) (${appFiles.length} app file(s) audited).`);
 for (const w of warnings) console.warn('  [warn]', w);
