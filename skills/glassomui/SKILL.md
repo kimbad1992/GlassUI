@@ -3,7 +3,7 @@ name: glassomui
 description: '웹과 네이티브 앱(Android Compose/Views · iOS SwiftUI · GLSL)에 GlassomUI 3.5 단일 디자인 시스템(4도형 리퀴드 글래스 굴절, 2단 최상단 겹침 프로스티드 레이어링, Prism Eclipse 크리스털 토글·해석적 벡터 슬라이더, 틴트 리퀴드 글래스 CTA, 공식 토큰·웹/네이티브 컴포넌트 키트, 자동 정합성 린터, 120fps 파이프라인)을 적용하거나 검토할 때 사용한다. 스킬만 연결해 조립하면 웹·앱과 무관하게 동일한 UI·타이포·여백·접근성 규격을 공유한다. Use for the GlassomUI unified liquid glass design system, official .xg-* web kit, Android GlassomComposeKit/GlassOptics/GlassomScene, Apple GlassomSwiftUIKit/Metal, Prism crystal controls, and 120fps refractive surfaces.'
 ---
 
-# GlassomUI Unified Design System (`v3.5.0`)
+# GlassomUI Unified Design System (`v3.5.1`)
 
 요청한 앱의 구조와 기능을 유지하면서 **웹과 네이티브 앱 모두 동일한 GlassomUI 외관·비례·재질을 공유하도록** 공식 디자인 토큰([tokens.json](tokens.json))과 플랫폼별 공식 컴포넌트 키트(웹 `glassomui-all.css`, Android `GlassomComposeKit.kt` + `GlassomScene.java` + `GlassOptics.java`, Apple `GlassomSwiftUIKit.swift` + `GlassomUI.metal`)로 UI를 조립한다. 글자, 아이콘, 입력, 포커스는 평평한 전경에 둔다.
 

@@ -157,6 +157,9 @@ void main(){
         vec2 q=p-ray;
         float slope=optic.z,turn=optic.w;
         float halfShort=min(halfSize.x,halfSize.y);
+        float compactScale=smoothstep(16.,56.,halfShort);
+        float rimScale=mix(.30,1.,compactScale);
+        float smallGlow=mix(.24,1.,compactScale);
         float slab=1.-smoothstep(.36,.82,r/max(.5,halfShort));
         float depth=mix(min(34.,.92*r),clamp(.65*r+14.,18.,36.),slab);
         float frost=smoothstep(.22,1.,veil)*.56*smoothstep(.16,max(.5,depth),d);
@@ -211,10 +214,10 @@ void main(){
             vec3 rimDelta=abs(rimTint-mid);
             float chromaContrast=max(rimDelta.r,max(rimDelta.g,rimDelta.b));
             focus=smoothstep(.014,.22,max(lumRange,chromaContrast*.98));
-            pastelGuard=1.-smoothstep(.76,.96,lMid)*.58;
+            pastelGuard=1.-smoothstep(.64,.94,lMid)*.72;
             if(power>0.){
                 float shapeDisp=mix(.46+.52*turn,.98,1.-slab);
-                float dispReach=mix(11.,22.,clamp(.35+.45*turn+.25*sceneHot,0.,1.));
+                float dispReach=mix(11.,22.,clamp(.35+.45*turn+.25*sceneHot,0.,1.))*mix(.48,1.,compactScale);
                 if(d<dispReach){
                     float span=min(3.2,rLen*.10+.26*slope)*(.78+.38*sceneHot);
                     float skew=dot(a/halfSize,tang);
@@ -223,13 +226,14 @@ void main(){
                     float shoulder=(1.-smoothstep(.35,dispReach,d))*smoothstep(.02,.24,slope);
                     scene+=disp*power*.52*shoulder*shapeDisp*(.74+.50*focus)*(1.-.35*fLvl);
                 }
-                float lipFadeW=1.-smoothstep(10.,22.,d);
-                float tubeW=3.8+3.8*wrapCurve+2.0*sceneHot;
-                float rimBand=exp(-d/tubeW)*lipFadeW;
-                float wrapAmt=power*rimBand*focus*pastelGuard*(.38+.44*wrapCurve)*(.58+.42*sceneHot)*(1.-veil*.45);
+                float maxLipW=mix(6.,22.,compactScale);
+                float lipFadeW=1.-smoothstep(maxLipW*.45,maxLipW,d);
+                float tubeW=(3.8+3.8*wrapCurve+2.0*sceneHot)*rimScale;
+                float rimBand=exp(-d/max(1.2,tubeW))*lipFadeW;
+                float wrapAmt=power*rimBand*focus*pastelGuard*smallGlow*(.38+.44*wrapCurve)*(.58+.42*sceneHot)*(1.-veil*.45);
                 scene=mix(scene,rimTint,wrapAmt);
-                light=power*rimTint*peak((d-1.4)/max(3.8,tubeW))*(.15+.32*sceneHot)*(.42+.58*focus)*(.68+.42*turn)*pastelGuard;
-                finish=power*focus*(.20+.32*sceneHot+.20*turn);
+                light=power*rimTint*peak((d-1.4*rimScale)/max(1.8,tubeW))*smallGlow*(.15+.32*sceneHot)*(.42+.58*focus)*(.68+.42*turn)*pastelGuard;
+                finish=power*focus*smallGlow*(.20+.32*sceneHot+.20*turn);
             }
         }
         vec3 veilCol=darkMode>.5?mix(vec3(.984,.984,.996),vec3(.11,.17,.29),fLvl*.72):vec3(.980,.988,1.);
@@ -244,22 +248,23 @@ void main(){
             float pixel=1./unit;
             float specBroad=pow(clamp(abs(dot(n,localLightDir)+along*.22),0.,1.),5.5);
             float specPin=pow(clamp(abs(dot(n,localLightDir)+along*.18),0.,1.),20.);
-            float cushionW=mix(2.2,5.6,clamp(.25+.45*turn+.30*sceneHot,0.,1.));
-            float lipFade=1.-smoothstep(7.,16.,d);
-            float innerGlow=exp(-d/cushionW)*lipFade;
-            float contact=(d-1.35)/max(.62*pixel,.90);
-            float line=(d-.60)/max(.55*pixel,.58);
+            float cushionW=mix(2.2,5.6,clamp(.25+.45*turn+.30*sceneHot,0.,1.))*mix(.30,1.,compactScale);
+            float lipFade=1.-smoothstep(mix(2.2,7.,compactScale),mix(5.5,16.,compactScale),d);
+            float innerGlow=exp(-d/max(1.,cushionW))*lipFade;
+            float contact=(d-1.35)/max(.62*pixel,.88);
+            float line=(d-.56)/max(.50*pixel,.52);
             float linePeak=exp(-line*line);
-            float shadeCut=(.035+.065*max(0.,n.y))*(1.-.55*sceneHot)*exp(-contact*contact);
+            float shadeCut=(.035+.065*max(0.,n.y))*mix(1.42,1.,compactScale)*(1.-.55*sceneHot*compactScale)*exp(-contact*contact);
             rgb*=1.-shadeCut;
             float tintRimBoost=tintRgba.a>.001?.30:0.;
-            float hairline=linePeak*clamp(.12+tintRimBoost+.14*max(0.,-n.y)+.44*bgBright+.48*specBroad*(.32+.68*sceneHot)+.38*specPin*(.38+.62*bgBright)+finish,0.,.98);
-            float cushion=innerGlow*pastelGuard*(.022+.13*sceneHot*(.42+.58*turn)+.08*specBroad*(.28+.72*bgBright));
+            float brightLine=bgBright*mix(.45+.55*pastelGuard,1.,compactScale);
+            float hairline=linePeak*clamp(.14+tintRimBoost+.14*max(0.,-n.y)+.42*brightLine+.50*specBroad*(.32+.68*sceneHot)+.38*specPin*(.38+.62*bgBright)+finish,0.,.98);
+            float cushion=innerGlow*pastelGuard*mix(.28,1.,compactScale)*(.022+.13*sceneHot*(.42+.58*turn)+.08*specBroad*(.28+.72*bgBright));
             vec3 specColor=tintRgba.a>.001
                 ? mix(vec3(1.),clamp(tintRgba.rgb*1.45+.35,0.,1.),.35)
                 : mix(vec3(1.),clamp(rimTint*1.18+.14,0.,1.),.66*power*focus);
             rgb=mix(rgb,specColor,clamp(hairline+cushion,0.,.96));
-            rgb+=specColor*(specPin*linePeak*(.26+.38*sceneHot)*(1.-veil*.32));
+            rgb+=specColor*(specPin*linePeak*(.24+.36*sceneHot)*mix(.65,1.,compactScale)*(1.-veil*.32));
         }
     }else{
         // Exact Prism selection() / knob() crystal lens (clear bevel rim + luminous center, ZERO shell)

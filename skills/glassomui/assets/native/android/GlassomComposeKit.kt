@@ -1,5 +1,6 @@
 package dev.glassomui
 
+import android.graphics.Bitmap
 import android.graphics.RectF
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -495,7 +496,7 @@ fun GlassomButton(
             role = GlassOptics.Role.PANE,
             includeDarkTint = false,
         )
-        else -> Modifier.background(if (enabled) bgColor else bgColor.copy(alpha = 0.45f))
+        else -> Modifier.background(if (enabled) bgColor else bgColor.copy(alpha = 0.45f), CircleShape)
     }
     Row(
         modifier = modifier
@@ -579,7 +580,7 @@ fun GlassomChoicePill(
             tintAlpha = 0.78f,
         )
     } else {
-        Modifier.background(if (selected) palette.progress else palette.tonal)
+        Modifier.background(if (selected) palette.progress else palette.tonal, CircleShape)
     }
     Box(
         modifier = modifier
@@ -641,7 +642,7 @@ fun GlassomSegment(
                 includeDarkTint = false,
             )
         } else {
-            Modifier.background(if (palette.isDark) palette.highlight else Color.White.copy(alpha = 0.78f))
+            Modifier.background(if (palette.isDark) palette.highlight else Color.White.copy(alpha = 0.78f), CircleShape)
         }
         Box(
             modifier = Modifier
@@ -719,7 +720,7 @@ fun GlassomPillNav(
                 includeDarkTint = false,
             )
         } else {
-            Modifier.background(if (palette.isDark) palette.highlight else Color.White.copy(alpha = 0.62f))
+            Modifier.background(if (palette.isDark) palette.highlight else Color.White.copy(alpha = 0.62f), CircleShape)
         }
         Box(
             modifier = Modifier

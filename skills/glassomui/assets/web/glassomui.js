@@ -1109,12 +1109,15 @@ const RasterLens=(()=>{
      chromaContrast=Math.max(chromaContrast,Math.abs(rimTint[c]-mid[c]));
    }
    const focus=ramp(.014,.22,Math.max(lumRange,chromaContrast*.98));
-   const pastelGuard=1-ramp(.76,.96,lMid)*.58;
+   const compactScale=ramp(16,56,Math.min(field.w,field.h));
+   const rimScale=.30+.70*compactScale;
+   const smallGlow=.24+.76*compactScale;
+   const pastelGuard=1-ramp(.64,.94,lMid)*.72;
    halo[0]=halo[1]=halo[2]=0;
    let finish=0;
    if(power>0){
      const shapeDisp=(.46+.52*opt.turn)*field.slab+.98*(1-field.slab);
-     const dispReach=11+11*clamp(.35+.45*opt.turn+.25*sceneHot,0,1);
+     const dispReach=(11+11*clamp(.35+.45*opt.turn+.25*sceneHot,0,1))*(.48+.52*compactScale);
      if(d<dispReach){
        const span=Math.min(3.2,len*.10+.26*opt.slope)*(.78+.38*sceneHot)*ratio;
        const along=v*oX-u*oY;
@@ -1124,20 +1127,21 @@ const RasterLens=(()=>{
        const gain=power*.52*shoulder*shapeDisp*(.74+.50*focus);
        rgb[0]+=glow[0]*gain;rgb[2]+=glow[2]*gain;
      }
-     // Translucent chromatic TIR waveguide ribbon hugging outer bezel (vivid color, never chalky white).
-     const lipFade=1-ramp(10,22,d);
-     const tubeW=3.8+3.8*wrapCurve+2.0*sceneHot;
-     const rimBand=Math.exp(-d/tubeW)*lipFade;
-     const wrapAmt=power*rimBand*focus*pastelGuard*(.38+.44*wrapCurve)*(.58+.42*sceneHot)*(1-veil*.45);
-     const lift=(.15+.32*sceneHot)*(.42+.58*focus)*(.68+.42*opt.turn)*pastelGuard;
-     const bounce=power*peak((d-1.4)/Math.max(3.8,tubeW))*lift;
+     // Translucent chromatic TIR waveguide ribbon scaled to element thickness (no milky donut on compact buttons).
+     const maxLipW=6+16*compactScale;
+     const lipFade=1-ramp(maxLipW*.45,maxLipW,d);
+     const tubeW=(3.8+3.8*wrapCurve+2.0*sceneHot)*rimScale;
+     const rimBand=Math.exp(-d/Math.max(1.2,tubeW))*lipFade;
+     const wrapAmt=power*rimBand*focus*pastelGuard*smallGlow*(.38+.44*wrapCurve)*(.58+.42*sceneHot)*(1-veil*.45);
+     const lift=(.15+.32*sceneHot)*(.42+.58*focus)*(.68+.42*opt.turn)*pastelGuard*smallGlow;
+     const bounce=power*peak((d-1.4*rimScale)/Math.max(1.8,tubeW))*lift;
      for(let c=0;c<3;c++){
        rgb[c]+=wrapAmt*(rimTint[c]-rgb[c]);
        halo[c]=bounce*rimTint[c];
      }
-     finish=power*focus*(.20+.32*sceneHot+.20*opt.turn);
+     finish=power*focus*smallGlow*(.20+.32*sceneHot+.20*opt.turn);
    }
-   resObj.ldX=ldX;resObj.ldY=ldY;resObj.bgBright=bgBright;resObj.sceneHot=sceneHot;resObj.focus=focus;resObj.finish=finish;resObj.pastelGuard=pastelGuard;
+   resObj.ldX=ldX;resObj.ldY=ldY;resObj.bgBright=bgBright;resObj.sceneHot=sceneHot;resObj.focus=focus;resObj.finish=finish;resObj.pastelGuard=pastelGuard;resObj.compactScale=compactScale;
   }
  // A floating layer has its own destination. Its rays still read the complete
  // scene, including the pixels outside the layer, just like the GPU path.
@@ -1227,20 +1231,21 @@ const RasterLens=(()=>{
        halo[0]=halo[1]=halo[2]=0;
        if(d<24){
          probeRim(rimInfo,rgb,opt,field,d,ratio,power,veil,x,y,cx,cy,ox,oy,u,v,nx,ny,axDir,ayDir);
-         const {ldX,ldY,bgBright,sceneHot,focus,finish,pastelGuard}=rimInfo;
+         const {ldX,ldY,bgBright,sceneHot,focus,finish,pastelGuard,compactScale}=rimInfo;
          const along=v*nx-u*ny;
          const specBroad=Math.min(1,Math.abs(nx*ldX+ny*ldY+along*.22))**5.5;
          const specPin=Math.min(1,Math.abs(nx*ldX+ny*ldY+along*.18))**20;
-         const cushionW=2.2+3.4*clamp(.25+.45*opt.turn+.30*sceneHot,0,1);
-         const lipFade=1-ramp(7,16,d);
-         const innerGlow=Math.exp(-d/cushionW)*lipFade;
-         const line=Math.exp(-(((d-.60)/Math.max(.55/ratio,.58))**2));
-         const contact=Math.exp(-(((d-1.35)/Math.max(.62/ratio,.90))**2));
-         cut=(.035+.065*Math.max(0,ny))*(1-.55*sceneHot)*contact;
-         const hairline=line*clamp(.10+.14*Math.max(0,-ny)+.44*bgBright+.48*specBroad*(.32+.68*sceneHot)+.38*specPin*(.38+.62*bgBright)+finish,0,.97);
-         const cushion=innerGlow*pastelGuard*(.018+.13*sceneHot*(.42+.58*opt.turn)+.08*specBroad*(.28+.72*bgBright));
+         const cushionW=(2.2+3.4*clamp(.25+.45*opt.turn+.30*sceneHot,0,1))*(.30+.70*compactScale);
+         const lipFade=1-ramp(2.2+4.8*compactScale,5.5+10.5*compactScale,d);
+         const innerGlow=Math.exp(-d/Math.max(1,cushionW))*lipFade;
+         const line=Math.exp(-(((d-.56)/Math.max(.50/ratio,.52))**2));
+         const contact=Math.exp(-(((d-1.35)/Math.max(.62/ratio,.88))**2));
+         cut=(.035+.065*Math.max(0,ny))*(1.42-.42*compactScale)*(1-.55*sceneHot*compactScale)*contact;
+         const brightLine=bgBright*((.45+.55*pastelGuard)*(1-compactScale)+compactScale);
+         const hairline=line*clamp(.14+.14*Math.max(0,-ny)+.42*brightLine+.50*specBroad*(.32+.68*sceneHot)+.38*specPin*(.38+.62*bgBright)+finish,0,.97);
+         const cushion=innerGlow*pastelGuard*(.28+.72*compactScale)*(.022+.13*sceneHot*(.42+.58*opt.turn)+.08*specBroad*(.28+.72*bgBright));
          shine=clamp(hairline+cushion,0,.96);
-         pinAdd=specPin*line*(.26+.38*sceneHot)*(1-veil*.32);
+         pinAdd=specPin*line*(.24+.36*sceneHot)*(.65+.35*compactScale)*(1-veil*.32);
          tintMix=.66*power*focus;
        }
        const coverage=ramp(-.86,.86,edge);
@@ -1535,6 +1540,9 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
      sharp=mix(fine(uv),sharp,smoothstep(.45,.72,reach));
    }
    float halfShort=min(halfSize.x,halfSize.y);
+   float compactScale=smoothstep(16.,56.,halfShort);
+   float rimScale=mix(.30,1.,compactScale);
+   float smallGlow=mix(.24,1.,compactScale);
    float slab=1.-smoothstep(.36,.82,radius/max(.5,halfShort));
    float depth=mix(min(34.,.92*radius),clamp(.65*radius+14.,18.,36.),slab);
    float frost=smoothstep(.22,1.,veil)*.56*smoothstep(.16,max(.5,depth),d);
@@ -1588,11 +1596,11 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
      vec3 rimDelta=abs(rimTint-sharp);
      float chromaContrast=max(rimDelta.r,max(rimDelta.g,rimDelta.b));
      focus=smoothstep(.014,.22,max(lumRange,chromaContrast*.98));
-     pastelGuard=1.-smoothstep(.76,.96,lMid)*.58;
+     pastelGuard=1.-smoothstep(.64,.94,lMid)*.72;
      if(power>0.){
        // Delicate 1-pass crystalline chromatic dispersion modulated by shape curvature & bright edges.
        float shapeDisp=mix(.46+.52*turn,.98,1.-slab);
-       float dispReach=mix(11.,22.,clamp(.35+.45*turn+.25*sceneHot,0.,1.));
+       float dispReach=mix(11.,22.,clamp(.35+.45*turn+.25*sceneHot,0.,1.))*mix(.48,1.,compactScale);
        if(d<dispReach){
          float span=min(3.2,rLen*.10+.26*slope)*(.78+.38*sceneHot);
          float along=dot(a/halfSize,tang);
@@ -1602,14 +1610,15 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
          float shoulder=(1.-smoothstep(.35,dispReach,d))*smoothstep(.02,.24,slope);
          scene+=disp*power*.52*shoulder*shapeDisp*(.74+.50*focus);
        }
-       // Translucent chromatic TIR waveguide ribbon hugging outer bezel (vivid color, never chalky white).
-       float lipFadeW=1.-smoothstep(10.,22.,d);
-       float tubeW=3.8+3.8*wrapCurve+2.0*sceneHot;
-       float rimBand=exp(-d/tubeW)*lipFadeW;
-       float wrapAmt=power*rimBand*focus*pastelGuard*(.38+.44*wrapCurve)*(.58+.42*sceneHot)*(1.-veil*.45);
+       // Translucent chromatic TIR waveguide ribbon scaled to element thickness (no milky donut on compact buttons).
+       float maxLipW=mix(6.,22.,compactScale);
+       float lipFadeW=1.-smoothstep(maxLipW*.45,maxLipW,d);
+       float tubeW=(3.8+3.8*wrapCurve+2.0*sceneHot)*rimScale;
+       float rimBand=exp(-d/max(1.2,tubeW))*lipFadeW;
+       float wrapAmt=power*rimBand*focus*pastelGuard*smallGlow*(.38+.44*wrapCurve)*(.58+.42*sceneHot)*(1.-veil*.45);
        scene=mix(scene,rimTint,wrapAmt);
-       light=power*rimTint*peak((d-1.4)/max(3.8,tubeW))*(.15+.32*sceneHot)*(.42+.58*focus)*(.68+.42*turn)*pastelGuard;
-       finish=power*focus*(.20+.32*sceneHot+.20*turn);
+       light=power*rimTint*peak((d-1.4*rimScale)/max(1.8,tubeW))*smallGlow*(.15+.32*sceneHot)*(.42+.58*focus)*(.68+.42*turn)*pastelGuard;
+       finish=power*focus*smallGlow*(.20+.32*sceneHot+.20*turn);
      }
    }
    vec3 rgb=mix(scene,vec3(251.,251.,254.)/255.,dock>1.5?0.:veil);
@@ -1618,19 +1627,20 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
      float along=dot(a/halfSize,vec2(-n.y,n.x));
      float specBroad=pow(clamp(abs(dot(n,localLightDir)+along*.22),0.,1.),5.5);
      float specPin=pow(clamp(abs(dot(n,localLightDir)+along*.18),0.,1.),20.);
-     float cushionW=mix(2.2,5.6,clamp(.25+.45*turn+.30*sceneHot,0.,1.));
-     float lipFade=1.-smoothstep(7.,16.,d);
-     float innerGlow=exp(-d/cushionW)*lipFade;
-     float contact=(d-1.35)/max(.62*pixel,.90);
-     float line=(d-.60)/max(.55*pixel,.58);
+     float cushionW=mix(2.2,5.6,clamp(.25+.45*turn+.30*sceneHot,0.,1.))*mix(.30,1.,compactScale);
+     float lipFade=1.-smoothstep(mix(2.2,7.,compactScale),mix(5.5,16.,compactScale),d);
+     float innerGlow=exp(-d/max(1.,cushionW))*lipFade;
+     float contact=(d-1.35)/max(.62*pixel,.88);
+     float line=(d-.56)/max(.50*pixel,.52);
      float linePeak=exp(-line*line);
-     float shadeCut=(.035+.065*max(0.,n.y))*(1.-.55*sceneHot)*exp(-contact*contact);
+     float shadeCut=(.035+.065*max(0.,n.y))*mix(1.42,1.,compactScale)*(1.-.55*sceneHot*compactScale)*exp(-contact*contact);
      rgb*=1.-shadeCut;
-     float hairline=linePeak*clamp(.10+.14*max(0.,-n.y)+.44*bgBright+.48*specBroad*(.32+.68*sceneHot)+.38*specPin*(.38+.62*bgBright)+finish,0.,.97);
-     float cushion=innerGlow*pastelGuard*(.018+.13*sceneHot*(.42+.58*turn)+.08*specBroad*(.28+.72*bgBright));
+     float brightLine=bgBright*mix(.45+.55*pastelGuard,1.,compactScale);
+     float hairline=linePeak*clamp(.14+.14*max(0.,-n.y)+.42*brightLine+.50*specBroad*(.32+.68*sceneHot)+.38*specPin*(.38+.62*bgBright)+finish,0.,.97);
+     float cushion=innerGlow*pastelGuard*mix(.28,1.,compactScale)*(.022+.13*sceneHot*(.42+.58*turn)+.08*specBroad*(.28+.72*bgBright));
      vec3 specColor=mix(vec3(1.),clamp(rimTint*1.18+.14,0.,1.),.66*power*focus);
      rgb=mix(rgb,specColor,clamp(hairline+cushion,0.,.96));
-     rgb+=specColor*(specPin*linePeak*(.26+.38*sceneHot)*(1.-veil*.32));
+     rgb+=specColor*(specPin*linePeak*(.24+.36*sceneHot)*mix(.65,1.,compactScale)*(1.-veil*.32));
    }
    outCol=vec4(rgb,coverage);
  }`;
@@ -2590,5 +2600,5 @@ try {
 } catch(error) {destroy();throw error}
 return api;
 }
-global.GlassomUI=Object.freeze({mount,version:'3.5.0'});
+global.GlassomUI=Object.freeze({mount,version:'3.5.1'});
 })(window);
