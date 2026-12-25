@@ -7,6 +7,7 @@ import android.graphics.RectF;
 import android.graphics.RuntimeShader;
 import android.graphics.Shader;
 import android.os.Build;
+import android.util.Log;
 
 /**
  * Draw between an opaque background and the untouched foreground.
@@ -18,6 +19,7 @@ public final class GlassOptics {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final float density;
     private Engine engine;
+    private String lastError;
     private Shader sharp;
     private Shader mist;
     private boolean ready;
@@ -27,7 +29,11 @@ public final class GlassOptics {
         this.density = density;
         if (Build.VERSION.SDK_INT >= 33) {
             try { engine = new Engine(); }
-            catch (IllegalArgumentException unsupported) { engine = null; }
+            catch (IllegalArgumentException unsupported) {
+                engine = null;
+                lastError = unsupported.getMessage();
+                Log.w("GlassomUI", "AGSL RuntimeShader unavailable: " + lastError);
+            }
         }
     }
 
@@ -66,6 +72,9 @@ public final class GlassOptics {
     }
 
     public boolean supportsRefraction() { return engine != null; }
+
+    /** Returns the AGSL compilation error if supportsRefraction() is false on API 33+, else null. */
+    public String getLastError() { return lastError; }
 
     @android.annotation.TargetApi(33)
     private static final class Engine {
@@ -188,7 +197,7 @@ public final class GlassOptics {
             half4 main(float2 position) {
                 float2 p=(position-paneRect.xy)/density;
                 float2 size=paneRect.zw/density;
-                // p와 size는 판 안의 논리 좌표다. 유리와 색 분산의 지지 범위를 분리한다.
+                // Logical pane coordinates; separate glass body and dispersion support.
                 float2 halfSize=size*0.5;
                 float r=min(min(halfSize.x,halfSize.y),corner);
                 float2 a=p-halfSize;
