@@ -1,4 +1,4 @@
-/** GlassomUI 3.2 | 실제 배경, 굴절 유리, 전경을 별도 레이어에서 합성한다.
+/** GlassomUI 3.3 | 실제 배경, 굴절 유리, 전경을 별도 레이어에서 합성한다.
  * 의존성과 네트워크 요청 없음. DOM이 준비된 뒤 GlassomUI.mount(root, options).
  * 공개 API와 적용 예시는 references/web.md 및 assets/demo/를 참조한다.
  */
@@ -110,7 +110,7 @@ function mount(root, config={}) {
     }
     if(level!==a){
       level=a;
-      haze=(4.65 * smooth(clamp(a / .62, 0, 1))).toFixed(3) + 'px';
+      haze=(2.35 * smooth(clamp((a - .22) / .78, 0, 1)) * .56).toFixed(3) + 'px';
       applyVeilVars(a, haze);
       // Mirror on root only after rapid input settles, avoiding full-tree style recalc during 120fps drags.
       clearTimeout(veilTimer);
@@ -606,8 +606,13 @@ function mount(root, config={}) {
       if (!styleCache || styleTheme !== themeSig) {
         const style = track && getComputedStyle(track);
         const line = track?.getBoundingClientRect();
+        const boxCs = switching ? getComputedStyle(box) : null;
+        const switchOn = boxCs
+          ? ((root.dataset.xgTone === 'light' ? boxCs.getPropertyValue('--xg-brand-progress-dark').trim() : '') ||
+             boxCs.getPropertyValue('--xg-brand-progress').trim() || '#1686da')
+          : '#1686da';
         styleCache = {
-          bg: style?.backgroundColor, color: style?.color,
+          bg: style?.backgroundColor, color: style?.color, switchOn,
           lineLeft: line ? (line.left - rect.left) * w / rect.width : 0,
           lineWidth: line ? line.width * w / rect.width : 0,
           lineHeight: line ? line.height * h / rect.height : 0,
@@ -615,8 +620,8 @@ function mount(root, config={}) {
         };
         styleTheme = themeSig;
       }
-      const {bg, color, lineLeft, lineWidth, lineHeight, sigma} = styleCache;
-      const id = [w,h,left,top,kw,kh,on,value,bg,color,lineWidth,lineHeight,sigma,spectralPower,field?.key].join('/');
+      const {bg, color, switchOn, lineLeft, lineWidth, lineHeight, sigma} = styleCache;
+      const id = [w,h,left,top,kw,kh,on,value,bg,color,switchOn,lineWidth,lineHeight,sigma,spectralPower,field?.key].join('/');
       if (el.getAnimations().some(a => a.playState === 'running')) requestPaint();
       if (key === id) return;
       key = id;
@@ -648,7 +653,7 @@ function mount(root, config={}) {
       };
       if (switching) {
         const width = 49, start=(w-width)/2;
-        fill(start,width,22,on?'#1686da':'#8291a5');
+        fill(start,width,22,on?switchOn:'#8291a5');
       }
       const out=ctx.getImageData(0,0,W,H);
       const src=sigma>.12?frost(canvas,sigma*scale):out.data.slice();
@@ -661,7 +666,7 @@ function mount(root, config={}) {
     changes.observe(box,{attributes:true,attributeFilter:['aria-checked']});
     changes.observe(el,{attributes:true,attributeFilter:['aria-valuenow']});
     box.addEventListener('transitionrun',requestPaint);
-    const api = {paint, destroy() {
+    const api = {paint, invalidate: invalidateTrackStyle, destroy() {
       tracks.delete(api); resize.disconnect(); changes.disconnect(); box.removeEventListener('transitionrun',requestPaint);
       box.classList.remove('xg-painted'); canvas.remove();
     }};
@@ -1739,7 +1744,7 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
  }`;
  const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255);
  const PHOTO=0,SOFT=1,LIGHT=2,RAW=3,MASK=4,SCRATCH=5,INPUT=6,PREV=7,CURR=8;
- let steps,textures,target,rawKey,lightKey,themeSlots,paper,limits,epoch=0;
+ let steps,textures,target,rawKey,lightKey,themeSlots,paper,limits,snapFmt,epoch=0;
  function makeTex(width,height,format=gl.RGB10_A2,levels=1){
    const id=gl.createTexture();
    gl.bindTexture(gl.TEXTURE_2D,id);
@@ -1978,13 +1983,14 @@ function damage(before,after,w,h,sx,sy,spoiled=[]){
    steps={exposure:link(exposure,optics,cover),grade:link(grade,optics,cover),diffusion:link(diffusion,optics,cover),
      resample:link(resample,optics,cover)};
    textures=[];themeSlots=[null,null];target=gl.createFramebuffer();rawKey='';lightKey='';
+   snapFmt=gl.getContextAttributes()?.alpha?gl.RGBA8:gl.RGB8;
    gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
  }
  function snapshot(unit){
    if(!gl||gl.isContextLost())return false;
    const cw=surfaceCanvas.width,ch=surfaceCanvas.height;
    if(!cw||!ch)return false;
-   allocate(unit,cw,ch,gl.RGBA8,1);
+   allocate(unit,cw,ch,snapFmt,1);
    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
    gl.copyTexSubImage2D(gl.TEXTURE_2D,0,0,0,0,0,cw,ch);
    return true;
@@ -2427,7 +2433,7 @@ function request(layoutChange=false) {
   if(layoutChange===true)layoutNeeded=true;
   if(!scheduled)scheduled=requestAnimationFrame(()=>frame());
 }
-function refresh(){request(true)}
+function refresh(){for(const t of tracks)t.invalidate?.();request(true)}
 function invalidate(){revision++;request()}
 function update(patch={}) {
   if(dead)throw new Error('GlassomUI was destroyed');
@@ -2574,5 +2580,5 @@ try {
 } catch(error) {destroy();throw error}
 return api;
 }
-global.GlassomUI=Object.freeze({mount,version:'3.2.0'});
+global.GlassomUI=Object.freeze({mount,version:'3.3.0'});
 })(window);

@@ -1,44 +1,54 @@
 ---
 name: glassomui
-description: '웹 또는 앱에서 GlassomUI, 연질유리, Liquid Glass, 리퀴드 글래스, 배경이 굴절되는 글래스 UI를 구현하거나 검토할 때 사용한다. 실제 배경을 읽는 곡면과 빛의 분산, 탭 선택 렌즈, 슬라이더의 단차, 모바일 스크롤 중 깜박임과 글자 대비를 함께 다룬다. Use for refractive glass surfaces, moving lenses and liquid glass controls in web or native apps.'
+description: '웹과 앱에 GlassomUI 3.3 단일 디자인 시스템(4도형 리퀴드 글래스 굴절, 윤곽선 추적 TIR 테두리 광도파관, 공식 토큰·컴포넌트 키트, 120fps 파이프라인)을 적용하거나 검토할 때 사용한다. 스킬만 연결해 조립하면 프로젝트와 무관하게 동일한 UI·타이포·여백·접근성 규격을 공유한다. Use for the GlassomUI unified liquid glass design system, official .xg-* components, moving lenses, and 120fps refractive surfaces across web and native apps.'
 ---
 
-# GlassomUI
+# GlassomUI Unified Design System (`v3.3.0`)
 
-요청한 앱의 구조와 기능을 유지하면서 실제 배경이 유리의 모양에 따라 휘게 만든다. 글자, 아이콘, 입력, 포커스는 평평한 전경에 둔다.
+요청한 앱의 구조와 기능을 유지하면서 **모든 프로젝트가 동일한 GlassomUI 외관·비례·재질을 공유하도록** 공식 디자인 토큰([tokens.json](tokens.json))과 표준 컴포넌트 키트(`glassomui-all.css`, `.xg-*`)로 UI를 조립한다. 글자, 아이콘, 입력, 포커스는 평평한 전경에 둔다.
 
-## 적용 순서
+## 적용 순서 (조립 우선 규약)
 
-1. 대상 화면에서 배경이 그려지는 곳, 선택 상태의 소유자, 스크롤 영역, 레이어 순서, 테마와 접근성 설정을 확인한다. 사용자가 시안만 요청하면 시안 범위를 지킨다. 기존 브랜드 색, 언어, 글꼴, 권한, 저장 방식을 유지한다.
-2. [디자인 규칙과 시안](references/design.md)을 읽고 구현에 적합한 표면을 고른다. 주 조작부, 떠 있는 메뉴, 상태 카드처럼 뒤가 비칠 이유가 있는 영역을 우선한다. 긴 목록은 한 판 위에 배치한다.
-3. 웹은 [웹 적용법](references/web.md)과 [JS](assets/web/glassomui.js)·[CSS](assets/web/glassomui.css)를 쓴다. SwiftUI, Android, OpenGL ES, WebGL을 직접 그리는 앱은 [네이티브 적용법](references/native.md)을 따른다. 독립 구현, 셰이더 이식, 시각적 회귀가 필요한 경우 [광학 규격과 검사](references/optics.md)를 읽는다.
-4. 선택한 플랫폼 코드만 대상 프로젝트에 포함하고 기존 이벤트, 접근성 이름, 실제 동작에 연결한다. 예제의 가짜 데이터, 사진, 내비게이션과 문구는 제품에 옮기지 않는다. 배경의 원본을 읽을 수 없는 표면은 한계를 밝히고 대비가 안정적인 기본 재질로 처리한다.
-5. 실제 실행 화면을 캡처하고 아래 검사를 수행한다. 이미지 생성은 별도 요청이 있을 때 배경 소스로만 사용한다. 완성 화면은 구현을 실행한 결과로 제시하고 시뮬레이션, 실기기, 미검증 경로를 구분한다.
+1. **공식 번들 내보내기:** 웹 프로젝트는 `python3 scripts/export.py web <dest>`로 `glassomui-all.css`, `glassomui.js`, `glassomui-icons.svg`(및 필요 시 `glassomui-tailwind.preset.js`)를 복사한다. 네이티브는 `export.py apple` / `export.py android` / `export.py glsl`을 사용한다.
+2. **단일 연결 (1-Link):** HTML/앱 진입점에 `glassomui-all.css`와 `glassomui.js`를 연결하고, 루트 컨테이너에 `class="xg-shell"`(플로팅 내비 포함 시 `xg-shell--with-nav`)을 지정한 뒤 `GlassomUI.mount(root, options)`를 호출한다.
+3. **표준 컴포넌트 & 템플릿 조립:** [templates/](templates/)의 공식 블루프린트(`starter-minimal.html`, `dashboard.html`, `list-filter.html`, `settings-sheet.html`)와 [디자인 규칙의 공식 클래스 표](references/design.md#공식-컴포넌트-카탈로그)에서 `.xg-topbar`, `.xg-nav`, `.xg-grid`, `.xg-stack`, `.xg-card`, `.xg-squircle`, `.xg-hero`, `.xg-sheet`, `.xg-btn`, `.xg-icon-btn`, `.xg-segment`, `.xg-quick-grid`, `.xg-opacity-bar`, `.xg-input-pill`, `.xg-list`/`.xg-row`, `.xg-metric`, `.xg-meter`, `.xg-badge`, `.xg-toast`를 조합해 화면을 구성한다.
+4. **호스트 기능 연결:** 기존 이벤트, 라우팅, 접근성 이름, 실제 데이터에 연결한다. 예제의 가짜 데이터·사진·내비게이션 문구는 제품에 옮기지 않는다.
+5. **정합성·광학 검증:** 적용 후 `node scripts/check-ui.mjs <page>`로 디자인 시스템 정합성(토큰 로드, 금지 스타일 부재, 44px 터치 영역, 반경 규격, 가로 오버플로 0)을 통과시키고, 실제 실행 화면을 캡처해 확인한다.
 
-## 재질과 동작
+## 통일성 잠금 규칙 (Allowed vs Forbidden)
 
-- 같은 프레임의 장면을 한 번 준비한다. **사각형 카드(`slab`), 둥근 정사각(`squircle`), 캡슐(`capsule`), 원형(`disk`)** 네 도형은 각기 고유한 풀바디 3D 곡면으로 굴절한다. 사각형 카드는 테두리에만 갇히지 않고 내부까지 매끄럽게 휘되 중앙은 고요하게 유지하고, 스쿼클은 볼록 쿠션, 캡슐은 단축 실린더 볼록 굴절 + 반구형 엔드캡, 원형은 전면적 수정구슬 돔으로 빛을 모은다.
-- **윤곽선 추적 TIR 테두리 광도파관:** 배경의 밝은 영역과 색을 도형 윤곽을 따라 전도해 테두리를 타고 빛이 번지게 한다. 고정 무지개 테두리나 시간만으로 움직이는 색상 효과를 쓰지 않으며, 밝은 파스텔 배경에서는 백탁 없이 날렵한 틴트 헤어라인을 유지한다. 색수차는 단일 패스(`span ≤ 3.2px`)로 절제해 곡률이 큰 모서리·원형 위주로 드러낸다.
-- **선명한 라이트 모드 & 가장자리까지 균일한 불투명도:** 밝은 테마에서도 과도한 유백색 블러로 배경을 뭉개지 않고 투명한 리퀴드 글래스를 유지한다. 사용자가 조절하는 재질 값은 **유리 불투명도** 하나다. `0%`는 맑은 유리, `100%`는 완전 불투명한 판이며, 불투명도는 카드 중앙부터 **외곽 테두리(`d = 0`)까지 균일하게** 적용해 높은 불투명도에서 투명한 테두리 띠나 배경 빛 누수가 남지 않게 한다. 기존 값이 없으면 `50%`로 시작하고 입력 중 모든 표면과 숫자를 같은 프레임에 갱신한다. 글자색은 사용자가 선택한 테마에 따라 고정 유지한다.
-- 탭의 투명한 선택 렌즈는 현재 보이는 위치에서 새 선택 위치로 이동한다. 새로 만든 버튼도 첫 프레임부터 선택 글자색과 바탕을 상속한다. 부모 유리에 서리와 유백색을 한 번만 입힌다. 손잡이에서는 막대의 중심축과 양쪽 경계가 이어져야 한다.
-- **120fps / ≤ 10ms 성능 규율:** 프레임 루프는 DOM 지오메트리를 먼저 읽고 스타일을 나중에 기록하는 Read-First 구조를 지키며 스크롤·드래그 중 `getComputedStyle()`이나 전체 DOM 스타일 재계산(루트 CSS 변수 매 프레임 덮어쓰기)을 피한다. 한 화면 안에서 스크롤 위치에 따라 글자색, 카드 색, 해상도 단계를 바꾸지 않는다. 동작 줄이기, 투명도 줄이기, 강제 색상을 우선하며, 고대비 모드에서는 색 분산만 끄고 기본 굴절은 유지한다.
-- 도크와 시트도 화면 전체의 장면을 읽는다. [곡률 보정식과 광학 규격](references/optics.md)을 따르고, 같은 배경과 화면 좌표에서는 스크롤을 되돌려도 같은 결과를 유지한다.
+스킬을 붙인 모든 앱이 **동일한 UI 정체성**을 유지하기 위해 아래 경계를 엄격히 지킨다.
 
-## 실행과 검증
+| 구분 | 허용 (Brand Accent Slots & 마운트 옵션) | 금지 (통일성 훼손 항목) |
+| --- | --- | --- |
+| **브랜드 컬러·글꼴** | `--xg-brand-accent`, `--xg-brand-accent-dark`, `--xg-brand-progress`, `--xg-brand-progress-dark`, `--xg-brand-font` 오버라이드 | 카드/버튼 배경색, 텍스트 기본색(`--xg-ink`), 그림자(`--xg-lift*`), 테두리색 임의 재정의 |
+| **유리 표면** | `GlassomUI.mount`의 `theme`, `opacity`, `background`, `contrast`, `motion`, `local` 옵션 | `[data-xg-pane]`·`[data-xg-float]`에 CSS `backdrop-filter` 중복 추가 또는 불투명 `background` 덮어쓰기 |
+| **컴포넌트 규격** | 공식 `.xg-*` 클래스 조합 및 레이아웃 배치 | `.xg-card`·`.xg-btn`·`.xg-nav`·`.xg-sheet`의 `border-radius`, `padding`, `min-height(<44px)` 임의 변경 또는 동일 패턴용 커스텀 CSS 신설 |
+| **아이콘** | `glassomui-icons.svg` 24종 또는 동일 규격(`viewBox="0 0 24 24"`, `stroke-width: 1.85`) `.xg-icon` | 선 굵기·크기가 제각각인 아이콘 혼용 |
 
-이 파일이 있는 폴더를 기준으로 실행한다. [내보내기](scripts/export.py)는 Python 3.9 이상 표준 라이브러리로 동작한다. 출력은 스킬 원본 밖의 비어 있는 새 경로를 쓴다.
+## 재질, 광학 및 120fps 성능 규율
+
+- **4도형 풀바디 3D 곡면 (`prismRay` / `tracePane`):** 사각형 카드(`slab`), 둥근 정사각(`squircle`), 캡슐(`capsule`), 원형(`disk`) 각각에 고유한 단조 소프트캡 Snell 굴절을 적용한다.
+- **윤곽선 추적 TIR 테두리 광도파관:** 배경의 밝은 영역과 색을 도형 윤곽을 따라 전도해 테두리를 타고 빛이 번지게 하며, 밝은 파스텔 배경에서는 `pastelGuard`로 백탁을 억제한다. 색수차는 단일 패스(`span ≤ 3.2px`)로 절제한다.
+- **선명한 라이트 모드 & 가장자리(`d = 0`)까지 균일한 불투명도:** 밝은 테마에서도 `SOFT 2.35px` 맑은 리퀴드 글래스 투과를 유지한다. 사용자 조절 값은 **유리 불투명도** 하나이며 `0~100%` 전 구간이 중앙부터 테두리 끝단(`d = 0`)까지 균일하게 적용된다. 불투명도 변경으로 글자색이나 테마를 뒤집지 않는다.
+- **120fps / ≤ 10ms 성능 규율:** Read-First 지오메트리 읽기, 스코프 CSS 변수 + `contain: style`, 이중 테마 GPU 캐시, 순수 WebGL 리플 전환을 유지한다. 스크롤·드래그 중 프레임당 `getComputedStyle()`이나 전체 DOM 리플로우를 유발하지 않는다. 동작 줄이기·투명도 줄이기·강제 색상을 항상 우선한다.
+
+## 실행, 내보내기 및 검증
+
+이 파일이 있는 폴더를 기준으로 Python 3.9+ 표준 라이브러리로 실행한다. 출력은 스킬 원본 밖의 비어 있는 새 경로를 쓴다.
 
 ```sh
+python3 scripts/sync_tokens.py --check
+python3 scripts/export.py catalog ../GlassomUI-Catalog.html
 python3 scripts/export.py prism ../GlassomUI-Prism.html
 python3 scripts/export.py demo ../glassomui-demo.html
 python3 scripts/export.py gallery ../STILL.html
-python3 scripts/export.py web ../glassomui-web
+python3 scripts/export.py web ../my-app/glass
+python3 scripts/export.py templates ../my-app/templates
 ```
 
-- `GlassomUI-Prism.html`을 열어 같은 건물 위에서 사각형, 캡슐, 원을 비교하고, 라이트/다크 테마에서 불투명도 `0% · 50% · 85% · 100%`가 테두리 끝단(`d = 0`)까지 균일하게 적용되는지 확인한다. 색수차를 꺼도 곡률이 유지되어야 한다. 드래그와 방향키, Home으로 같은 위치를 재현한다. 이식할 때는 플랫폼별 렌더러를 사용한다. 예시용 일식 전환과 기기 화면은 필요한 부분만 참고한다.
-- `glassomui-demo.html`에서 **빛 실험 → 풍경 위에서 굴절 보기**로 이동한다. 유리를 끌어 빌딩 선, 산등성이, 나무가 휘는지와 밝은 빛이 테두리를 타고 번지는지 본다. 이 화면은 22%로 시작한다. **화면 설정 → 기본값으로**에서 50%를 재현한다.
-- 격자에서 색 분산을 끄고 0%와 50%를 비교한다. 빛을 옮기면 반사가 함께 움직이고, 단색에서는 고정된 띠가 없어야 한다. 100%에서는 테두리까지 배경이 완전히 가려져야 한다. [자동 검사](scripts/check.mjs)는 `REQUIRE_WEBGL=1`로 WebGL 2와 Canvas 2D의 광학 일치와 증분 갱신 오차(`≤ 1`)를 함께 검증한다.
-- 최종 앱에서 작은 휴대폰과 넓은 창, 밝은 테마와 어두운 테마, 스크롤과 모달, 연속 탭과 드래그, 키보드 조작 및 비활성 상태를 확인한다. 기존 앱의 빌드와 회귀 시험을 수행한다. 예제의 시험은 앱 자체의 시험과 별개다.
-- [사진 갤러리](assets/gallery/index.html)는 `STILL.html`을 열고 **내 사진**을 눌러 시험한다. 원형, 캡슐, 둥근 사각형으로 바꿔 가며 유리를 옮긴다. 사진 위에서 확인할 때는 건물 직선, 나뭇가지, 산등성이, 얼굴 윤곽을 포함한다. 인물과 개인 사진은 기기 안에서 시험하고 공개할 예시는 배포 가능한 자료를 선택한다. 실제 브라우저나 앱에서 그린 결과를 제시하고 원본 배경의 출처를 구분한다.
-- 성능은 스크롤, 불투명도 드래그와 테마 전환을 나누어 측정한다. 클릭 처리와 화면 표시까지의 시간을 분리한다. 평균, 느린 프레임, 화면 주사율, 배율, 기기와 가상 환경을 적는다. 목표에 미달해도 사용자 동의 없이 곡률·색 분산·배율을 줄이지 않는다.
-- 왕복 끝에서 정수 위치가 반복되면 표시 간격이 길어질 수 있다. 매번 입력값이 바뀌는 등속 구간을 따로 재고 원래 동작의 결과도 남긴다. 측정 수치를 높이려고 정지 장면을 다시 그리지 않는다.
+- **카탈로그 확인:** `GlassomUI-Catalog.html`을 열어 모든 공식 토큰, 4도형, `.xg-*` 컴포넌트, 브랜드 슬롯 전환, 24종 아이콘을 한눈에 확인한다.
+- **자동 검증 게이트:**
+  - `node scripts/check-ui.mjs <target.html>` — 디자인 시스템 토큰 로드, 금지 스타일 부재, 44px 터치 영역, 반경 규격, 데스크톱/모바일 오버플로 `0` 검사.
+  - `REQUIRE_WEBGL=1 node scripts/check.mjs <demo.html>` — WebGL 2 / Canvas 2D 광학 굴절·색수차·증분 갱신(`worst ≤ 1`)·접근성 회귀 검사.
+- **네이티브 플랫폼:** SwiftUI는 `GlassomTokens.swift` + `GlassomUI.swift` + `GlassomUI.metal`, Android는 `GlassomTokens.java` + `GlassOptics.java`를 함께 복사해 웹과 동일한 `tokens.json` 수치를 공유한다. 자세한 내용은 [웹 적용법](references/web.md), [네이티브 적용법](references/native.md), [광학 규격](references/optics.md)을 참고한다.

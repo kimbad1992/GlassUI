@@ -16,20 +16,29 @@ Prism의 해·달 스위치는 전환 중 같은 배경을 캐시해 두고 밝�
 
 [넓은 화면](images/desktop.png)에서는 두 열로 나누고, [풍경 실험](images/showcase.png)에서는 실제 유리와 배경을 분리해 움직인다. 플랫폼마다 글꼴과 화면 밀도가 다르므로 모양, 비례, 상호작용을 기준으로 삼는다.
 
-## 화면을 구성한다
+## 화면을 구성한다 (공식 컴포넌트 카탈로그)
 
-| 대상 | 출발점 | 놓치기 쉬운 부분 |
+임의로 CSS를 새로 작성하지 않고, `glassomui-all.css`(또는 `glassomui-tokens.css` + `glassomui.css` + `glassomui-kit.css`)가 제공하는 아래 공식 클래스와 속성 조합으로 화면을 조립한다. 전체 실물 견본은 `export.py catalog GlassomUI-Catalog.html`에서 확인할 수 있다.
+
+| 대상 | 공식 마크업 / 클래스 조합 | 핵심 규격 (잠금) |
 | --- | --- | --- |
-| 헤더 | 핵심 제목, 자주 쓰는 원형 버튼 2~3개, 44~48px | 긴 제목은 버튼 그룹과 겹치기 전에 줄을 바꾼다. 스크롤 시 검은 막이 갑자기 생기지 않게 한다. |
-| 상태 | 큰 숫자 또는 상태, 보조 문장, 하나의 다음 행동 | 한 줄씩 들어갈 때만 캡슐을 쓴다. 줄이 늘면 24~32px 모서리의 카드로 바꾼다. |
-| 빠른 제어 | 터치 영역 44px 이상, 원형 70~100px, 이름과 상태 | 아이콘·이름·상태를 한 버튼으로 묶는다. 선택은 채움, 굵기, 상태 텍스트로 표시한다. |
-| 목록 | 묶음당 유리 한 장, 좌우 16~24px, 행 사이 경계 한 줄 | 긴 설명은 자연스럽게 줄을 바꾸고 실행 버튼에 가장자리 여백을 준다. |
-| 메뉴 | 보이는 항목 3~5개, 5~7px 안쪽 여백, 항목마다 동등한 터치 영역 | 공간이 부족하면 덜 쓰는 작업을 더보기로 옮긴다. 활성 렌즈는 선택된 버튼과 같은 폭이다. |
-| 슬라이더 | 조작 높이 46px, 트랙 8px, 손잡이 48×32px, 좁을 때 40×27px | 손잡이 반폭만큼 양 끝을 비우고 선의 끝과 손잡이 중심을 일치시킨다. 백분율은 세 자리 폭을 확보한다. |
-| 팝업과 시트 | 제목과 닫기, 본문만 스크롤, 넉넉한 바닥 안전 영역 | 뒤 본문 입력과 스크롤을 막고 닫으면 원래 초점과 위치로 돌아간다. 화면에 맞닿은 변에는 반사선을 넣지 않는다. |
+| 앱 셸·컨테이너 | `<div class="xg-shell xg-shell--with-nav">` + `.xg-container` + `.xg-grid` / `.xg-stack` | 안전 영역 패딩, `max-width: 1060px`, 2열(`851px+`)→1열 반응형 |
+| 헤더 | `<header class="xg-topbar">` + `.xg-actions` + `.xg-icon-btn[data-xg-pane="circle"]` | 원형 버튼 `48px`(모바일 `44px`), 긴 제목 줄바꿈 대응 |
+| 플로팅 메뉴 | `<nav class="xg-nav" data-xg-float="pill" data-xg-tabs>` (인라인 견본은 `.xg-nav--inline`) | 데스크톱 상단 중앙 / 모바일 하단 고정, 패딩 `6px`, 이동 선택 렌즈 |
+| 상태 배너 (Hero) | `<div class="xg-hero" data-xg-pane="pill">` + `.xg-status-badge` + `.xg-btn` | 한 줄 상태·요약·단일 액션 전용 알약 배너 |
+| 카드 · 스쿼클 | `<article class="xg-card" data-xg-pane>` / `<div class="xg-squircle" data-xg-pane>` | 카드 반경 `28px`(모바일 `24px`), 스쿼클 `28%`, 패딩 `--xg-card-pad` |
+| 빠른 제어 | `.xg-quick-grid` + `.xg-quick-btn` + `.xg-quick-tile[data-xg-pane="circle"]` | 3열 원형 토글(`72~96px`), `aria-pressed="true"` 점등 상태 |
+| 버튼 | `.xg-btn`, `.xg-btn--primary`, `.xg-btn--ink`, `.xg-btn--ghost`, `.xg-btn--full` | 최소 `44×44px`, 알약 반경 `999px`, `[data-xg-action]` 리플 |
+| 세그먼트·입력 | `.xg-segment[data-xg-tabs]`, `.xg-input-pill[data-xg-pane="pill"]` | 필터 탭 및 알약 입력창 + 제출 버튼 |
+| 불투명도 슬라이더 | `.xg-opacity-bar[data-xg-pane="pill"]` + `[data-xg-opacity]` + `[data-xg-output]` | 조작 높이 `46px`, 트랙 `8px`, 손잡이 `48×32px`, 3자리 숫자 출력 |
+| 목록 · 지표 | `.xg-list` + `.xg-row`, `.xg-metric` + `.xg-kpi` + `.xg-spark` + `.xg-stats`, `.xg-meter` (직계 `<div>`에 `style="width:74%"`), `.xg-badge` | 행 최소 `56px`, 구분선 `1px var(--xg-border)`, `tabular-nums`, `.xg-stats` 자동 줄바꿈 |
+| 모달 · 시트 · 토스트 | `<dialog class="xg-sheet" data-xg-float>` (루트 직계 형제, `.xg-sheet-head` + `.xg-sheet-body`, 열기/닫기 직후 `ui.refresh()`), `<p class="xg-toast" role="status" hidden>` (`data-xg-float` 미지정) | 반경 `32px`, `overflow: clip`, 블러 백드롭, 스크롤 본문 |
+| 아이콘 | `glassomui-icons.svg` 24종 + `<svg class="xg-icon"><use href="#xg-*"/></svg>` | `viewBox="0 0 24 24"`, `stroke-width: 1.85` 통일 |
 
-- 폭 320px에서 바깥 여백 12px, 보통 휴대폰은 16~20px부터 시작한다. 카드끼리는 14~24px를 두고, 각 열에 `min-width: 0`을 준다. 긴 주소와 영문은 단어 단위로 끊는다.
-- 넓은 화면은 읽는 순서에 맞춰 두 열로 정렬한다. 하단 메뉴는 휴대폰의 안전 영역만큼 띄우고 마지막 행에 메뉴 전체 높이만큼 여백을 더한다. 가로 스크롤을 숨기기 전에 넘치는 요소를 찾는다.
+- **공식 24종 SVG 아이콘 ID (`glassomui-icons.svg`):** `#xg-home`, `#xg-calendar`, `#xg-drop`, `#xg-settings`, `#xg-photo`, `#xg-sun`, `#xg-moon`, `#xg-check`, `#xg-plus`, `#xg-close`, `#xg-chevron-right`, `#xg-chevron-left`, `#xg-search`, `#xg-heart`, `#xg-bell`, `#xg-bulb`, `#xg-lamp`, `#xg-pc`, `#xg-wind`, `#xg-play`, `#xg-pause`, `#xg-power`, `#xg-prism`, `#xg-arrow-up-right`. `file://`로 여는 정적 HTML은 `<svg class="xg-icon-sprite" aria-hidden="true">`로 인라인 포함하고, HTTP 서버 환경에서는 외부 `<use>` 참조를 사용할 수 있다.
+
+- 브랜드 개성을 반영할 때는 `--xg-brand-accent`, `--xg-brand-accent-dark`, `--xg-brand-progress`, `--xg-brand-progress-dark`, `--xg-brand-font` 슬롯만 오버라이드한다. 카드 배경·반경·그림자·`backdrop-filter`를 임의로 덮어쓰지 않는다.
+- 폭 320px에서 바깥 여백 12px, 보통 휴대폰은 16~20px부터 시작한다. 카드끼리는 `var(--xg-gap)`를 두고, 각 열에 `min-width: 0`을 준다. 긴 주소와 영문은 단어 단위로 끊는다.
 - 넓은 판은 문자와 배경의 대비를 먼저 확보한다. 아이콘, 로고, 숫자, 그래프는 굴절 좌표에 포함하지 않는다. 긴 본문, 암호 입력, 경고 메시지는 필요하면 불투명으로 둔다.
 
 ## 색과 움직임

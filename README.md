@@ -2,7 +2,7 @@
 
 **GlassomUI**는 웹과 앱에 배경이 굴절되는 유리를 적용하는 Codex 스킬입니다. 유리판을 옮기면 안쪽의 건물과 교량이 휘고, 가장자리에 모이는 빛은 사진의 색과 밝기를 따라갑니다. 글자와 아이콘은 그대로 읽을 수 있습니다.
 
-[Prism 렌즈 비교](https://github.com/kimbad1992/GlassomUI/releases/latest/download/GlassomUI-Prism.html) · [사진으로 체험하기](https://github.com/kimbad1992/GlassomUI/releases/latest/download/STILL.html) · [앱 예제](https://github.com/kimbad1992/GlassomUI/releases/latest/download/GlassomUI.html) · [스킬 ZIP](https://github.com/kimbad1992/GlassomUI/releases/latest/download/glassomui.zip) · [디자인 규칙](skills/glassomui/references/design.md)
+[디자인 시스템 카탈로그](https://github.com/kimbad1992/GlassomUI/releases/latest/download/GlassomUI-Catalog.html) · [Prism 렌즈 비교](https://github.com/kimbad1992/GlassomUI/releases/latest/download/GlassomUI-Prism.html) · [사진으로 체험하기](https://github.com/kimbad1992/GlassomUI/releases/latest/download/STILL.html) · [앱 예제](https://github.com/kimbad1992/GlassomUI/releases/latest/download/GlassomUI.html) · [스킬 ZIP](https://github.com/kimbad1992/GlassomUI/releases/latest/download/glassomui.zip) · [디자인 규칙](skills/glassomui/references/design.md)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="media/photo-city-desktop.png">
@@ -10,6 +10,15 @@
 </picture>
 
 **Chromium에서 실행한 화면입니다.** 위 영상은 [뉴욕 사진 위의 전체 화면](media/photo-city-desktop.png)에서 유리판을 드래그하는 영역을 보여 줍니다. [STILL 갤러리](https://github.com/kimbad1992/GlassomUI/releases/latest/download/STILL.html)에서 세 가지 모양이 사진에 따라 빛을 모으는 모습을 직접 비교할 수 있습니다.
+
+## 3.3 단일 디자인 시스템 · 스킬만 붙여도 동일한 UI 공유
+
+[카탈로그 열기](https://github.com/kimbad1992/GlassomUI/releases/latest/download/GlassomUI-Catalog.html) · [토큰 원천 (tokens.json)](skills/glassomui/tokens.json) · [공식 컴포넌트 키트](skills/glassomui/assets/web/glassomui-kit.css) · [표준 템플릿](skills/glassomui/templates)
+
+`3.3`부터 GlassomUI는 광학 엔진을 넘어 **단일 원천(`tokens.json`) 기반 통합 디자인 시스템**을 제공합니다.
+- **1-Link 웹 키트 (`glassomui-all.css`):** `@layer`로 격리된 공식 토큰·광학 엔진·16종 UI 컴포넌트(`.xg-shell`, `.xg-topbar`, `.xg-nav`, `.xg-card`, `.xg-squircle`, `.xg-hero`, `.xg-sheet`, `.xg-btn`, `.xg-icon-btn`, `.xg-segment`, `.xg-quick-grid`, `.xg-opacity-bar`, `.xg-input-pill`, `.xg-list`/`.xg-row`, `.xg-metric`, `.xg-toast`)와 24종 공용 SVG 스프라이트(`glassomui-icons.svg`), Tailwind 프리셋을 함께 배포합니다.
+- **크로스 플랫폼 토큰 동기화:** `scripts/sync_tokens.py`가 `tokens.json`에서 웹 CSS, Tailwind 프리셋, SwiftUI(`GlassomTokens.swift`), Android(`GlassomTokens.java`)를 자동 생성·검증합니다.
+- **조립 강제 & 자동 검사:** [templates/](skills/glassomui/templates)의 레고 블록형 블루프린트와 `scripts/check-ui.mjs` 정합성 검사기로 어떤 프로젝트에 스킬을 붙여도 동일한 반경·여백·타이포·터치 규격(`≥ 44px`)과 120fps 광학 품질을 유지합니다.
 
 ## 3.2 Hybrid Optics · 풀바디 4도형 굴절과 TIR 테두리 광도파관
 
@@ -78,7 +87,7 @@ Chrome 159(Windows, WebGL 2)에서 도시 사진으로 측정한 결과, 등속 
 
 ## 호환성과 이전
 
-3.0, 3.1과 3.2는 같은 공개 API를 씁니다. 기존 3.x 사용자는 설치한 스킬이나 플랫폼별 렌더러 파일을 새 버전으로 교체하세요. SwiftUI는 Swift와 Metal 파일을 함께 갱신하세요.
+3.0, 3.1, 3.2와 3.3은 같은 공개 JS/HTML API를 씁니다. 기존 3.x 사용자는 `glassomui.css` + `glassomui.js`만 교체해도 하위 호환되며, 통합 디자인 시스템 컴포넌트를 쓰려면 `glassomui-all.css` + `glassomui.js`로 전환하세요. SwiftUI와 Android는 새 토큰 파일(`GlassomTokens.swift` / `GlassomTokens.java`)도 함께 복사하세요.
 
 3.0에서 스킬과 공개 API의 이름이 바뀌었습니다. 2.x 태그의 소스를 사용 중이면 플랫폼별 파일과 호출부를 함께 갱신하세요.
 
@@ -112,9 +121,9 @@ fi
 
 | 환경 | 시작할 파일 | 설명 |
 | --- | --- | --- |
-| 웹 | [JS](skills/glassomui/assets/web/glassomui.js) · [CSS](skills/glassomui/assets/web/glassomui.css) | [책장 예제와 API](skills/glassomui/references/web.md) · WebGL 2, Canvas 2D, 불투명 대체 화면 |
-| Android | [Java와 AGSL](skills/glassomui/assets/native/android/GlassOptics.java) | [앱 적용법](skills/glassomui/references/native.md#android) · 앱이 그리는 장면을 셰이더 입력으로 전달 |
-| SwiftUI | [Swift](skills/glassomui/assets/native/apple/GlassomUI.swift) · [Metal](skills/glassomui/assets/native/apple/GlassomUI.metal) | [레이어 적용법](skills/glassomui/references/native.md#apple-플랫폼) · 앱에서 소유한 이미지 레이어 사용 |
+| 웹 | [통합 CSS](skills/glassomui/assets/web/glassomui-all.css) · [JS](skills/glassomui/assets/web/glassomui.js) · [아이콘](skills/glassomui/assets/web/glassomui-icons.svg) | [웹 시작 가이드와 API](skills/glassomui/references/web.md) · 1-Link 디자인 시스템 키트, Tailwind 프리셋, WebGL 2 / Canvas 2D |
+| Android | [Java/AGSL](skills/glassomui/assets/native/android/GlassOptics.java) · [토큰](skills/glassomui/assets/native/android/GlassomTokens.java) | [앱 적용법](skills/glassomui/references/native.md#android) · `tokens.json` 동기화 상수 + AGSL 셰이더 |
+| SwiftUI | [Swift](skills/glassomui/assets/native/apple/GlassomUI.swift) · [Metal](skills/glassomui/assets/native/apple/GlassomUI.metal) · [토큰](skills/glassomui/assets/native/apple/GlassomTokens.swift) | [레이어 적용법](skills/glassomui/references/native.md#apple-플랫폼) · `tokens.json` 동기화 팔레트 + Metal 셰이더 |
 | 자체 렌더러 | [GLSL](skills/glassomui/assets/native/glsl/glass.frag) | [광학 규격과 회귀 검사](skills/glassomui/references/optics.md) · OpenGL ES 3.0과 WebGL 2 |
 
 웹에서는 앱이 직접 제공하는 배경 이미지, 캔버스 또는 그리기 함수를 읽습니다. 다른 창이나 임의의 DOM 전체를 캡처하지 않습니다. 글자와 이벤트는 원래 요소에 남습니다. 동작 줄이기, 투명도 줄이기, 강제 색상 설정을 우선합니다.
@@ -122,9 +131,12 @@ fi
 저장소 루트에서 Python 3.9 이상으로 필요한 파일을 새 경로에 내보냅니다. 웹 예제와 렌더러에는 별도 패키지 설치가 필요 없습니다.
 
 ```sh
+python3 skills/glassomui/scripts/sync_tokens.py --check
+python3 skills/glassomui/scripts/export.py catalog GlassomUI-Catalog.html
 python3 skills/glassomui/scripts/export.py demo GlassomUI.html
 python3 skills/glassomui/scripts/export.py prism GlassomUI-Prism.html
 python3 skills/glassomui/scripts/export.py web glass-web
+python3 skills/glassomui/scripts/export.py templates glass-templates
 python3 skills/glassomui/scripts/export.py gallery STILL.html
 ```
 
@@ -139,14 +151,11 @@ Node.js와 Playwright의 Chromium을 사용합니다. 마지막 세 명령에는
 ```sh
 npm install --no-save --package-lock=false playwright
 npx playwright install chromium
+python3 skills/glassomui/scripts/sync_tokens.py --check
 node skills/glassomui/scripts/check.mjs
+node skills/glassomui/scripts/check-ui.mjs GlassomUI-Catalog.html
+node skills/glassomui/scripts/check-ui.mjs GlassomUI.html
 node tools/prism.mjs GlassomUI-Prism.html prism-shots
-node tools/capture.mjs shots
-node tools/capture.mjs motion skyline alpine forest slider
-bash tools/encode.sh motion
-node tools/gallery.mjs STILL-photos.html gallery-shots
-node tools/gallery.mjs STILL-photos.html gallery-motion --motion
-bash tools/encode-gallery.sh gallery-motion
 ```
 
 [렌즈 비교 도구](tools/prism.mjs)는 같은 위치에서 세 모양을 캡처하고 키보드, 탭, 테마, 사진 변경과 대체 렌더러를 점검합니다. [앱](tools/capture.mjs)과 [갤러리](tools/gallery.mjs) 촬영 도구는 예제의 버튼, 키보드와 마우스 입력으로 장면을 만듭니다. [앱](tools/encode.sh)과 [갤러리](tools/encode-gallery.sh) 인코딩 도구는 브라우저 프레임을 WebP와 무음 MP4로 묶습니다. 영상은 일정한 간격으로 샘플링한 결과이며 기기의 실시간 성능 측정치는 아닙니다.

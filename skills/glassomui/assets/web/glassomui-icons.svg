@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <!-- GlassomUI 3.3.0 Canonical SVG Icon Sprite (24x24, stroke-width: 1.85, round cap/join) -->
+  <symbol id="xg-home" viewBox="0 0 24 24"><path d="M3.25 10.4c0-.8.33-1.38.95-1.9l6.36-5.2a2.26 2.26 0 0 1 2.88 0l6.36 5.2c.62.52.95 1.1.95 1.9v8.2a2.14 2.14 0 0 1-2.15 2.15H14.5v-6.04a.75.75 0 0 0-.75-.75h-3.5a.75.75 0 0 0-.75.75v6.04H5.4a2.14 2.14 0 0 1-2.15-2.15Z"/></symbol>
+  <symbol id="xg-calendar" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 9.5h18"/></symbol>
+  <symbol id="xg-drop" viewBox="0 0 24 24"><path d="M12 2.6C8.6 7.4 5.5 11.1 5.5 14.5a6.5 6.5 0 0 0 13 0c0-3.4-3.1-7.1-6.5-11.9Z"/></symbol>
+  <symbol id="xg-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></symbol>
+  <symbol id="xg-photo" viewBox="0 0 24 24"><rect x="2.4" y="3.9" width="19.2" height="16.2" rx="3.7"/><circle cx="8" cy="9.4" r="1.5"/><path d="m3.2 18.5 4.35-4.1a1.45 1.45 0 0 1 2.08.06l1.24 1.34 4.29-4.52a1.56 1.56 0 0 1 2.31.05l4.07 4.6"/></symbol>
+  <symbol id="xg-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 1.8v2.2M12 20v2.2M1.8 12H4M20 12h2.2M4.8 4.8l1.6 1.6M17.6 17.6l1.6 1.6M4.8 19.2l1.6-1.6M17.6 6.4l1.6-1.6"/></symbol>
+  <symbol id="xg-moon" viewBox="0 0 24 24"><path d="M11.4 2.6a9.4 9.4 0 1 0 10 11.7A8.1 8.1 0 0 1 11.4 2.6Z"/></symbol>
+  <symbol id="xg-check" viewBox="0 0 24 24"><path d="m5.2 12.8 4.33 4.22L18.8 7.3"/></symbol>
+  <symbol id="xg-plus" viewBox="0 0 24 24"><path d="M12 4.5v15M4.5 12h15"/></symbol>
+  <symbol id="xg-close" viewBox="0 0 24 24"><path d="M5.8 5.8 18.2 18.2M18.2 5.8 5.8 18.2"/></symbol>
+  <symbol id="xg-chevron-right" viewBox="0 0 24 24"><path d="m9.5 5 7 7-7 7"/></symbol>
+  <symbol id="xg-chevron-left" viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></symbol>
+  <symbol id="xg-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.8"/><path d="m20 20-3.8-3.8"/></symbol>
+  <symbol id="xg-heart" viewBox="0 0 24 24"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10Z"/></symbol>
+  <symbol id="xg-bell" viewBox="0 0 24 24"><path d="M6 16h12l-1.5-2.5V10a4.5 4.5 0 0 0-9 0v3.5Z"/><path d="M10 19a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="xg-bulb" viewBox="0 0 24 24"><path d="M8.4 16.2c-.14-3.1-3.05-3.87-3.05-7.4a6.65 6.65 0 0 1 13.3 0c0 3.53-2.91 4.3-3.05 7.4Z"/><path d="M9.35 18.96h5.3m-3.83 2.68h2.36"/></symbol>
+  <symbol id="xg-lamp" viewBox="0 0 24 24"><path d="M3 14.7 6.85 4.06h10.3L21 14.7Zm9 0v5.8m-4.9 0h9.8M18 15v3.12"/></symbol>
+  <symbol id="xg-pc" viewBox="0 0 24 24"><rect x="2.2" y="3.7" width="19.6" height="13.15" rx="2.45"/><path d="M12 16.9v3.7m-4.35 0h8.7"/></symbol>
+  <symbol id="xg-wind" viewBox="0 0 24 24"><path d="M3 8h11a2.5 2.5 0 1 0-2.5-2.5M3 12h15a2.5 2.5 0 1 1-2.5 2.5M3 16h8a2 2 0 1 1-2 2"/></symbol>
+  <symbol id="xg-play" viewBox="0 0 24 24"><path d="M7.5 5.2 18.8 12 7.5 18.8Z"/></symbol>
+  <symbol id="xg-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+  <symbol id="xg-power" viewBox="0 0 24 24"><path d="M12 2.7v8.6m5.4-5a8.42 8.42 0 1 1-10.8 0"/></symbol>
+  <symbol id="xg-prism" viewBox="0 0 24 24"><path d="m10.9 3.82-8.3 14.4c-.51.9.07 1.96 1.1 1.96h16.6c1.03 0 1.61-1.06 1.1-1.96l-8.3-14.4a1.26 1.26 0 0 0-2.2 0Z"/><path d="M6.21 12.1h6.96l5.02 8.08M13.17 12.1 12 3.5"/></symbol>
+  <symbol id="xg-arrow-up-right" viewBox="0 0 24 24"><path d="M5 19 19 5M5.5 5H19v13.5"/></symbol>
+</svg>
