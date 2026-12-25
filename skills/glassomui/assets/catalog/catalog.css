@@ -1,0 +1,29 @@
+/* Catalog-specific showcase grid styles only — all UI components come from glassomui-kit.css. */
+html { background: #102561; color-scheme: dark; }
+html:has([data-xg-theme=light]) { background: #e4edff; color-scheme: light; }
+body { margin: 0; }
+.cat-main { margin-top: var(--xg-space-5); }
+.cat-toolbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--xg-space-4); }
+.cat-group { display: grid; gap: var(--xg-space-2); min-width: 0; }
+.cat-opacity { padding: 8px 0 0; border-top: 1px solid var(--xg-border); }
+.cat-shapes { display: grid; grid-template-columns: 1.35fr 1fr 1.35fr 1fr; gap: var(--xg-gap); align-items: center; }
+.cat-shape-box { min-height: 156px; display: flex; flex-direction: column; justify-content: space-between; }
+.cat-shape-sq { width: 100%; max-width: 170px; margin-inline: auto; }
+.cat-shape-pill { min-height: 94px; padding: 18px 24px; display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+.cat-shape-disk { width: 100%; max-width: 156px; aspect-ratio: 1; margin-inline: auto; display: grid; place-items: center; }
+.cat-center { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.cat-swatches { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.cat-swatch { display: grid; gap: 6px; font-size: 12px; }
+.cat-swatch i { display: block; height: 34px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--xg-border); }
+.cat-type-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-block: 6px; border-top: 1px solid var(--xg-border); }
+.cat-type-row:first-of-type { border-top: 0; }
+.cat-btn-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.cat-icons-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 12px; }
+.cat-icon-item { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px; border-radius: var(--xg-radius-control); background: var(--xg-tonal); font-size: 12px; }
+.cat-icon-item .xg-icon { font-size: 24px; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .88em; }
+@media (max-width: 850px) {
+  .cat-toolbar { grid-template-columns: 1fr; }
+  .cat-shapes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cat-swatches { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

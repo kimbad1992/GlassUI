@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>GlassomUI · Settings Sheet Blueprint</title>
+<link rel="stylesheet" href="./glass/glassomui-all.css">
+<script defer src="./glass/glassomui.js"></script>
+</head>
+<body style="margin:0;background:var(--xg-backdrop)">
+<div id="app" class="xg-shell">
+  <header class="xg-topbar">
+    <h1>설정 시트 예제</h1>
+    <button type="button" class="xg-btn xg-btn--primary" id="open-sheet" data-xg-action>설정 열기</button>
+  </header>
+
+  <dialog id="sheet" class="xg-sheet" data-xg-float aria-labelledby="sheet-title">
+    <div class="xg-sheet-head">
+      <h2 id="sheet-title">화면 설정</h2>
+      <button type="button" class="xg-btn" id="close-sheet" data-xg-action aria-label="닫기">✕</button>
+    </div>
+    <div class="xg-sheet-body xg-stack xg-stack--sm">
+      <div class="xg-list">
+        <div class="xg-row">
+          <span id="opt-contrast">고대비 모드</span>
+          <button type="button" role="switch" aria-checked="false" data-xg-switch aria-labelledby="opt-contrast" id="sw-contrast"></button>
+        </div>
+        <div class="xg-row">
+          <span id="opt-motion">전환 애니메이션</span>
+          <button type="button" role="switch" aria-checked="true" data-xg-switch aria-labelledby="opt-motion" id="sw-motion"></button>
+        </div>
+      </div>
+      <div class="xg-opacity-bar">
+        <label for="sheet-op">유리 불투명도</label>
+        <span data-xg-opacity><input id="sheet-op" type="range" min="0" max="100" value="22"></span>
+        <output for="sheet-op" data-xg-output aria-hidden="true">22%</output>
+      </div>
+      <button type="button" class="xg-btn xg-btn--ink xg-btn--full" id="done-sheet" data-xg-action>완료</button>
+    </div>
+  </dialog>
+</div>
+<script>
+  window.addEventListener('DOMContentLoaded', () => {
+    const root = document.getElementById('app');
+    const sheet = document.getElementById('sheet');
+    const ui = GlassomUI.mount(root, {theme: 'dark', opacity: 22, background: 'azure'});
+    document.getElementById('open-sheet').onclick = () => { sheet.showModal(); ui.refresh(); };
+    document.getElementById('close-sheet').onclick = () => sheet.close();
+    document.getElementById('done-sheet').onclick = () => sheet.close();
+    sheet.addEventListener('close', () => ui.refresh());
+    document.getElementById('sw-contrast').onclick = e => {
+      const on = e.currentTarget.getAttribute('aria-checked') !== 'true';
+      e.currentTarget.setAttribute('aria-checked', String(on));
+      ui.update({contrast: on});
+    };
+    document.getElementById('sw-motion').onclick = e => {
+      const on = e.currentTarget.getAttribute('aria-checked') !== 'true';
+      e.currentTarget.setAttribute('aria-checked', String(on));
+      ui.update({motion: on});
+    };
+  });
+</script>
+</body>
+</html>

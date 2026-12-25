@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>GlassomUI · List &amp; Filter Blueprint</title>
+<link rel="stylesheet" href="./glass/glassomui-all.css">
+<script defer src="./glass/glassomui.js"></script>
+</head>
+<body style="margin:0;background:var(--xg-backdrop)">
+<div id="app" class="xg-shell">
+  <header class="xg-topbar">
+    <h1>오늘 할 일</h1>
+    <span class="xg-badge xg-badge--accent">3건 남음</span>
+  </header>
+
+  <main class="xg-container xg-grid" style="margin-top:var(--xg-space-5)">
+    <div class="xg-stack">
+      <article class="xg-card xg-card--spacious" data-xg-pane>
+        <span class="xg-badge xg-badge--accent">진행률</span>
+        <h2 style="margin-top:var(--xg-space-3)">오늘 목표의 60% 완료</h2>
+        <div class="xg-meter"><div style="width:60%"></div></div>
+        <p>남은 항목을 눌러 완료 처리할 수 있습니다.</p>
+      </article>
+
+      <form class="xg-input-pill" data-xg-pane="pill" id="add-form">
+        <input type="text" placeholder="새 항목 추가" aria-label="새 항목 추가" required>
+        <button type="submit" class="xg-btn xg-btn--primary" data-xg-action>추가</button>
+      </form>
+    </div>
+
+    <div class="xg-stack">
+      <div class="xg-segment" data-xg-pane="pill" data-xg-tabs role="group" aria-label="목록 필터">
+        <button type="button" aria-pressed="true">전체</button>
+        <button type="button" aria-pressed="false">진행 중</button>
+        <button type="button" aria-pressed="false">완료</button>
+      </div>
+
+      <div class="xg-card xg-list" data-xg-pane id="item-list">
+        <div class="xg-row"><span>디자인 토큰 동기화 확인</span><span class="xg-badge xg-badge--success">완료</span></div>
+        <div class="xg-row"><span>모바일 120fps 스크롤 점검</span><span class="xg-badge">진행 중</span></div>
+        <div class="xg-row"><span>릴리즈 노트 검수</span><span class="xg-badge">진행 중</span></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script>
+  window.addEventListener('DOMContentLoaded', () => {
+    const root = document.getElementById('app');
+    const ui = GlassomUI.mount(root, {theme: 'dark', opacity: 22, background: 'azure'});
+    root.querySelectorAll('.xg-segment button').forEach(btn => {
+      btn.onclick = () => root.querySelectorAll('.xg-segment button').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+    });
+    document.getElementById('add-form').onsubmit = e => {
+      e.preventDefault();
+      const input = e.currentTarget.querySelector('input');
+      const row = document.createElement('div');
+      row.className = 'xg-row';
+      row.innerHTML = '<span></span><span class="xg-badge">진행 중</span>';
+      row.firstChild.textContent = input.value.trim();
+      document.getElementById('item-list').append(row);
+      input.value = '';
+      ui.refresh();
+    };
+  });
+</script>
+</body>
+</html>

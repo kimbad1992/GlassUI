@@ -7,101 +7,103 @@
 <title>GlassomUI · 우리 집</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="fonts/pretendard.css">
+<link rel="stylesheet" href="../web/glassomui-tokens.css">
 <link rel="stylesheet" href="../web/glassomui.css">
+<link rel="stylesheet" href="../web/glassomui-kit.css">
 <link rel="stylesheet" href="demo.css">
 <script defer src="../web/glassomui.js"></script>
 <script defer src="demo.js"></script>
 </head>
 <body>
-<div id="app">
-  <header class="bar">
+<div id="app" class="xg-shell xg-shell--with-nav">
+  <header class="bar xg-topbar">
     <h1 id="title">우리 집</h1>
-    <div class="actions">
-      <button type="button" data-xg-pane="circle" data-xg-action data-icon="photo" id="photo" aria-label="배경 선택"></button>
-      <button type="button" data-xg-pane="circle" data-xg-action data-icon="sun" id="theme" aria-label="밝은 화면으로 전환"></button>
-      <button type="button" data-xg-pane="circle" data-xg-action data-icon="settings" id="settings" aria-label="화면 설정"></button>
+    <div class="actions xg-actions">
+      <button type="button" class="xg-icon-btn" data-xg-pane="circle" data-xg-action data-icon="photo" id="photo" aria-label="배경 선택"></button>
+      <button type="button" class="xg-icon-btn" data-xg-pane="circle" data-xg-action data-icon="sun" id="theme" aria-label="밝은 화면으로 전환"></button>
+      <button type="button" class="xg-icon-btn" data-xg-pane="circle" data-xg-action data-icon="settings" id="settings" aria-label="화면 설정"></button>
     </div>
   </header>
-  <nav aria-label="화면" data-xg-float="pill" data-xg-tabs>
+  <nav class="xg-nav" aria-label="화면" data-xg-float="pill" data-xg-tabs>
     <button data-go="house" aria-current="page"><i data-icon="home"></i>우리 집</button>
     <button data-go="today"><i data-icon="calendar"></i>오늘</button>
     <button data-go="lens"><i data-icon="drop"></i>빛 실험</button>
   </nav>
-  <main>
-    <section id="house" class="page">
-      <div class="side">
-        <div class="hero" data-xg-pane="pill">
-          <span class="mark" data-icon="check"></span>
+  <main class="xg-container">
+    <section id="house" class="page xg-page xg-grid">
+      <div class="side xg-stack">
+        <div class="hero xg-hero" data-xg-pane="pill">
+          <span class="mark xg-status-badge" data-icon="check"></span>
           <div><h2>모두 정상</h2><p>기기 9대 연결</p></div>
-          <button data-xg-action class="pill" id="detail">상태 보기 <i data-icon="right"></i></button>
+          <button data-xg-action class="pill xg-btn" id="detail">상태 보기 <i data-icon="right"></i></button>
         </div>
-        <h2 class="line-title">빠른 제어</h2>
-        <div class="quick">
-          <button aria-pressed="true" data-device="lamp"><span data-icon="bulb" data-xg-pane="circle" data-xg-action></span>거실 조명<small>켜짐</small></button>
-          <button aria-pressed="false" data-device="desk"><span data-icon="lamp" data-xg-pane="circle" data-xg-action></span>책상 조명<small>꺼짐</small></button>
-          <button aria-pressed="false" data-device="pc"><span data-icon="pc" data-xg-pane="circle" data-xg-action></span>서브 PC<small>꺼짐</small></button>
+        <h2 class="line-title xg-section-title">빠른 제어</h2>
+        <div class="quick xg-quick-grid">
+          <button class="xg-quick-btn" aria-pressed="true" data-device="lamp"><span class="xg-quick-tile" data-icon="bulb" data-xg-pane="circle" data-xg-action></span>거실 조명<small>켜짐</small></button>
+          <button class="xg-quick-btn" aria-pressed="false" data-device="desk"><span class="xg-quick-tile" data-icon="lamp" data-xg-pane="circle" data-xg-action></span>책상 조명<small>꺼짐</small></button>
+          <button class="xg-quick-btn" aria-pressed="false" data-device="pc"><span class="xg-quick-tile" data-icon="pc" data-xg-pane="circle" data-xg-action></span>서브 PC<small>꺼짐</small></button>
         </div>
-        <div class="material" data-xg-pane="pill">
+        <div class="material xg-opacity-bar" data-xg-pane="pill">
           <label for="glass">유리 불투명도</label>
           <span data-xg-opacity><input id="glass" type="range" min="0" max="100" value="22"></span>
           <output for="glass" data-xg-output aria-hidden="true">22%</output>
         </div>
       </div>
-      <div class="side">
-        <article data-xg-pane class="air">
+      <div class="side xg-stack">
+        <article data-xg-pane class="air xg-card">
           <h2>실내 환경</h2>
-          <div class="reading"><div><strong>23.4<small>°C</small></strong><p>거실 온도</p></div>
-            <svg class="graph" viewBox="0 0 220 68" aria-label="거실 온도가 21도에서 23.4도로 상승" role="img">
+          <div class="reading xg-metric"><div><strong class="xg-kpi">23.4<small class="xg-kpi-unit">°C</small></strong><p>거실 온도</p></div>
+            <svg class="graph xg-spark" viewBox="0 0 220 68" aria-label="거실 온도가 21도에서 23.4도로 상승" role="img">
               <defs><linearGradient id="fill" x1="0" y1="0" x2="0" y2="1"><stop offset=".04" stop-color="currentColor" stop-opacity=".45"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
               <path stroke="none" fill="url(#fill)" d="M0 52 Q11 40 22 43 T43 40 T64 38 T90 25 T114 26 T136 17 T163 18 T187 13 T214 10 V68 H0Z"/>
               <path fill="none" stroke="currentColor" stroke-width="2.4" d="M0 52 Q11 40 22 43 T43 40 T64 38 T90 25 T114 26 T136 17 T163 18 T187 13 T214 10"/>
               <circle cx="214" cy="10" r="4.5" fill="currentColor"/>
             </svg>
           </div>
-          <div class="stats"><span><i data-icon="drop"></i>습도 <b>47%</b></span><span><i data-icon="wind"></i>공기질 <b>좋음</b></span></div>
+          <div class="stats xg-stats"><span><i data-icon="drop"></i>습도 <b>47%</b></span><span><i data-icon="wind"></i>공기질 <b>좋음</b></span></div>
         </article>
-        <div data-xg-pane class="panel">
-          <div class="row"><span id="auto-label">해 질 때 조명 켜기</span><button role="switch" aria-checked="true" data-xg-switch aria-labelledby="auto-label"></button></div>
-          <div class="row"><span id="away-label">외출 모드</span><button id="away" role="switch" aria-checked="false" data-xg-switch aria-labelledby="away-label"></button></div>
+        <div data-xg-pane class="panel xg-card xg-list">
+          <div class="row xg-row"><span id="auto-label">해 질 때 조명 켜기</span><button role="switch" aria-checked="true" data-xg-switch aria-labelledby="auto-label"></button></div>
+          <div class="row xg-row"><span id="away-label">외출 모드</span><button id="away" role="switch" aria-checked="false" data-xg-switch aria-labelledby="away-label"></button></div>
         </div>
       </div>
     </section>
-    <section id="today" class="page" hidden>
-      <div class="side">
-        <article data-xg-pane class="day">
+    <section id="today" class="page xg-page xg-grid" hidden>
+      <div class="side xg-stack">
+        <article data-xg-pane class="day xg-card xg-card--spacious">
           <div class="date"><span data-icon="calendar"></span><time id="date"></time></div>
           <h2 id="agenda-title"></h2>
-          <div class="meter"><div id="progress"></div></div>
+          <div class="meter xg-meter"><div id="progress"></div></div>
           <p id="summary" aria-live="polite"></p>
         </article>
-        <form data-xg-pane="pill" id="add"><input aria-label="새 할 일" name="entry" type="text" maxlength="60" required placeholder="할 일 추가" autocomplete="off"><button type="submit" class="pill" aria-label="추가" data-xg-action data-icon="plus"></button></form>
+        <form data-xg-pane="pill" id="add" class="xg-input-pill"><input aria-label="새 할 일" name="entry" type="text" maxlength="60" required placeholder="할 일 추가" autocomplete="off"><button type="submit" class="pill xg-btn xg-btn--primary" aria-label="추가" data-xg-action data-icon="plus"></button></form>
       </div>
-      <div class="side">
-        <div class="segment" data-xg-tabs data-xg-pane="pill" aria-label="할 일 필터" role="group">
+      <div class="side xg-stack">
+        <div class="segment xg-segment" data-xg-tabs data-xg-pane="pill" aria-label="할 일 필터" role="group">
           <button data-filter="all" aria-pressed="true">전체</button><button data-filter="open" aria-pressed="false">남은 일</button><button data-filter="done" aria-pressed="false">완료</button>
         </div>
-        <div class="panel" data-xg-pane id="tasks"></div>
+        <div class="panel xg-card xg-list" data-xg-pane id="tasks"></div>
       </div>
     </section>
-    <section id="lens" class="page" hidden>
+    <section id="lens" class="page xg-page xg-grid" hidden>
       <div id="stage" role="group" aria-label="굴절을 비교하는 유리판">
         <div class="specimen" data-xg-pane="pill" aria-hidden="true"></div>
-        <div class="organs"><div data-xg-pane="circle" aria-hidden="true"></div><div data-xg-pane class="square" aria-hidden="true"></div></div>
+        <div class="organs"><div data-xg-pane="circle" aria-hidden="true"></div><div data-xg-pane class="square xg-squircle" aria-hidden="true"></div></div>
       </div>
-      <div class="side">
-        <div data-xg-pane class="panel">
+      <div class="side xg-stack">
+        <div data-xg-pane class="panel xg-card">
           <h2>유리 뒤의 빛</h2>
           <p class="help">배경을 좌우로 움직여 선이 휘어지는 모양을 비교하세요.</p>
-          <div class="segment" data-xg-tabs aria-label="실험 배경" role="group">
+          <div class="segment xg-segment" data-xg-tabs aria-label="실험 배경" role="group">
             <button data-pattern="beam" aria-pressed="true">물빛</button>
             <button data-pattern="grid" aria-pressed="false">격자</button>
             <button data-pattern="plain" aria-pressed="false">단색</button>
           </div>
-          <div class="row"><label for="pan">배경 위치</label><input id="pan" type="range" min="0" max="100" value="60"><button id="play" class="pill" data-xg-action aria-label="배경 이동 재생" data-icon="play"></button></div>
-          <div class="row"><span id="color-label">색 분산 비교</span><button aria-labelledby="color-label" role="switch" aria-checked="true" data-xg-switch id="spectrum"></button></div>
-          <button class="pill" data-xg-action id="show-landscape"><i data-icon="photo"></i>풍경 위에서 굴절 보기</button>
+          <div class="row xg-row"><label for="pan">배경 위치</label><input id="pan" type="range" min="0" max="100" value="60"><button id="play" class="pill xg-btn" data-xg-action aria-label="배경 이동 재생" data-icon="play"></button></div>
+          <div class="row xg-row"><span id="color-label">색 분산 비교</span><button aria-labelledby="color-label" role="switch" aria-checked="true" data-xg-switch id="spectrum"></button></div>
+          <button class="pill xg-btn xg-btn--ink xg-btn--full" data-xg-action id="show-landscape"><i data-icon="photo"></i>풍경 위에서 굴절 보기</button>
         </div>
-        <div class="material" data-xg-pane="pill">
+        <div class="material xg-opacity-bar" data-xg-pane="pill">
           <label for="haze">유리 불투명도</label>
           <span data-xg-opacity><input id="haze" type="range" min="0" max="100" value="22"></span>
           <output for="haze" data-xg-output aria-hidden="true">22%</output>
@@ -118,28 +120,28 @@
       </div>
     </div>
     <div class="poster-tools">
-      <button type="button" class="pill" data-xg-action data-icon="x" id="leave" aria-label="돌아가기"></button>
-      <button type="button" class="pill" data-xg-action data-icon="play" id="float" aria-label="유리 이동 재생"></button>
+      <button type="button" class="pill xg-btn xg-btn--ghost" data-xg-action data-icon="x" id="leave" aria-label="돌아가기"></button>
+      <button type="button" class="pill xg-btn xg-btn--ghost" data-xg-action data-icon="play" id="float" aria-label="유리 이동 재생"></button>
       <div class="poster-note"><strong aria-live="polite" id="location"></strong><span>유리를 끌어서 이동하세요.</span></div>
-      <div class="material">
+      <div class="material xg-opacity-bar">
         <label for="poster-haze">유리 불투명도</label>
         <span data-xg-opacity><input id="poster-haze" type="range" min="0" max="100" value="22"></span>
         <output for="poster-haze" data-xg-output aria-hidden="true">22%</output>
       </div>
     </div>
   </section>
-  <dialog id="sheet" data-xg-float aria-labelledby="heading">
-    <div class="sheet-head"><h2 id="heading">화면 설정</h2><button class="pill" data-xg-action aria-label="닫기" id="close" data-icon="x"></button></div>
-    <div class="sheet-body">
+  <dialog id="sheet" class="xg-sheet" data-xg-float aria-labelledby="heading">
+    <div class="sheet-head xg-sheet-head"><h2 id="heading">화면 설정</h2><button class="pill xg-btn" data-xg-action aria-label="닫기" id="close" data-icon="x"></button></div>
+    <div class="sheet-body xg-sheet-body">
       <section id="options">
-        <div class="row"><span id="contrast-label">대비 높이기</span><button aria-labelledby="contrast-label" role="switch" data-xg-switch aria-checked="false" id="contrast"></button></div>
-        <div class="row"><span id="motion-label">화면 전환 효과</span><button aria-labelledby="motion-label" role="switch" data-xg-switch aria-checked="true" id="motion"></button></div>
-        <div class="material">
+        <div class="row xg-row"><span id="contrast-label">대비 높이기</span><button aria-labelledby="contrast-label" role="switch" data-xg-switch aria-checked="false" id="contrast"></button></div>
+        <div class="row xg-row"><span id="motion-label">화면 전환 효과</span><button aria-labelledby="motion-label" role="switch" data-xg-switch aria-checked="true" id="motion"></button></div>
+        <div class="material xg-opacity-bar">
           <label for="sheet-haze">유리 불투명도</label>
           <span data-xg-opacity><input id="sheet-haze" type="range" min="0" max="100" value="22"></span>
           <output for="sheet-haze" data-xg-output aria-hidden="true">22%</output>
         </div>
-        <button id="reset" class="pill" data-xg-action>기본값으로</button>
+        <button id="reset" class="pill xg-btn xg-btn--full" data-xg-action>기본값으로</button>
         <p class="help" id="pref-info"></p>
       </section>
       <section id="pictures">
@@ -152,19 +154,19 @@
           <button data-scene="lagoon" aria-pressed="false"><i></i>여울</button>
         </div>
         <input type="file" id="upload" hidden accept="image/png,image/jpeg,image/webp">
-        <button id="gallery" class="pill" data-xg-action>풍경 위에서 굴절 보기</button>
-        <button id="choose" class="pill" data-xg-action><i data-icon="photo"></i>내 사진 선택</button>
+        <button id="gallery" class="pill xg-btn xg-btn--ink xg-btn--full" data-xg-action>풍경 위에서 굴절 보기</button>
+        <button id="choose" class="pill xg-btn xg-btn--full" data-xg-action><i data-icon="photo"></i>내 사진 선택</button>
         <p class="help" id="hint" aria-live="polite">사진은 이 화면에서만 쓰고 저장하거나 전송하지 않습니다.</p>
       </section>
       <section id="status">
-        <div class="row"><span>네트워크</span><strong>연결됨</strong></div>
-        <div class="row"><span>연결된 기기</span><strong>9대</strong></div>
-        <div class="row"><span>전원이 켜진 기기</span><strong id="running"></strong></div>
+        <div class="row xg-row"><span>네트워크</span><strong>연결됨</strong></div>
+        <div class="row xg-row"><span>연결된 기기</span><strong>9대</strong></div>
+        <div class="row xg-row"><span>전원이 켜진 기기</span><strong id="running"></strong></div>
         <p class="help">예시 데이터로 동작합니다. 실제 기기를 제어하지 않습니다.</p>
       </section>
     </div>
   </dialog>
-  <p id="notice" role="status" hidden></p>
+  <p id="notice" class="xg-toast" role="status" hidden></p>
 </div>
 </body>
 </html>

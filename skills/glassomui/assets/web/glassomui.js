@@ -1,4 +1,4 @@
-/** GlassomUI 3.2 | 실제 배경, 굴절 유리, 전경을 별도 레이어에서 합성한다.
+/** GlassomUI 3.5 | 실제 배경, 굴절 유리, 전경을 별도 레이어에서 합성한다.
  * 의존성과 네트워크 요청 없음. DOM이 준비된 뒤 GlassomUI.mount(root, options).
  * 공개 API와 적용 예시는 references/web.md 및 assets/demo/를 참조한다.
  */
@@ -138,7 +138,7 @@ function mount(root, config={}) {
       changed=now;shownOnce=false;
     }
     level=a;
-    haze=(4.65 * smooth(clamp(a / .62, 0, 1))).toFixed(3) + 'px';
+    haze=(2.35 * smooth(clamp((a - .22) / .78, 0, 1)) * .56).toFixed(3) + 'px';
     palette();
     requestPaint(true);
   }
@@ -195,17 +195,20 @@ function mount(root, config={}) {
     if(unchanged)return true;
     const style=getComputedStyle(el),layer=getComputedStyle(el,'::before');
     return style.backgroundColor==='rgba(1, 2, 3, 0)'&&style.backgroundImage==='none'&&
-      layer.content==='""'&&layer.backgroundColor==='rgb(7, 21, 42)'&&whole(el,style,area)&&
+      layer.content==='""'&&layer.backgroundColor==='rgb(7, 21, 42)'&&layer.position==='absolute'&&layer.display==='block'&&
+      layer.zIndex==='-2147483647'&&whole(el,style,area)&&
       (el.getAttribute('data-xg-tinted')==='clip')===cuts(style);
   }
   // 브라우저는 따로 합성한 레이어가 소수 화소만큼 밀려도 다시 칠하지 않아 가장자리에 선이 남는다.
   const shifted = (at, spot) => uneven(at.left-spot[0])||uneven(at.top-spot[1]);
+  // 키트의 이 요소들은 판이 아니어도 --xg-legibility로 바탕을 칠한다. 이것을 담은 판을 나누면 드래그하는 동안 그 바탕만 멈춘다.
+  const surfaces = ':is(.xg-card,.xg-hero,.xg-opacity-bar,.xg-input-pill):not([data-xg-pane],[data-xg-float]),.xg-nav>.xg-bed';
   // 배경이 기본 보정 그대로이고, ::before를 새로 만들 수 있는 판인지 확인한다.
   function plain(el, style, area, base) {
     const shade=shadeOf(style),want=[...base.slice(0,3),base[3]+(1-base[3])*shade],seen=channels(style.backgroundColor);
     return want.every((v,i)=>Math.abs(v-seen[i])<.01)&&style.backgroundImage==='none'&&whole(el,style,area)&&
       !(/all|background/.test(style.transitionProperty)&&/[1-9]/.test(style.transitionDuration))&&
-      !el.matches('input,select,textarea,img,video,canvas,iframe,object,embed,progress,meter,table,fieldset')&&
+      !el.matches('input,select,textarea,img,video,canvas,iframe,object,embed,progress,meter,table,fieldset')&&!el.querySelector(surfaces)&&
       getComputedStyle(el,'::before').content==='none';
   }
   function merge(el) {
@@ -240,7 +243,9 @@ function mount(root, config={}) {
     for(const [el,,mark] of fresh)el.setAttribute('data-xg-tinted',mark);
     if(late)palette();
     // 앱의 CSS가 더 우선하면 표시가 보이지 않는다. 보정을 두 번 칠하기 전에 되돌린다.
-    const lost=fresh.filter(([el,area])=>!divided(el,area));
+    // 투명도는 지금만 확인한다. Safari는 끄는 동안 가상 요소의 투명도를 한 단계 늦게 알려 준다.
+    const lost=fresh.filter(([el,area])=>!divided(el,area)||
+      Math.abs(parseFloat(getComputedStyle(el,'::before').opacity)-parseFloat(el.style.getPropertyValue('--xg-tint')))>.01);
     for(const [el] of lost){merge(el);tints.set(el,-1)}
     if(lost.length)palette();
   }
@@ -708,24 +713,12 @@ function mount(root, config={}) {
     paint(length*value/100,style.color);
   }
 
-  // 한 가지 색으로 채운 가운데 막대만 휘게 그릴 수 있다. 앱이 다르게 꾸민 막대는 CSS 그대로 보인다.
-  // 앱이 스위치 안에 넣은 그림이나 글자는 덧그린 막대에 가리므로 그때도 그리지 않는다. 화면 낭독기만 읽는 이름은 가릴 것이 없다.
-  function switchTrack(box) {
-    if([...box.childNodes].some(node=>node.nodeType===1 ? !node.matches('[data-xg-own],.xg-field')&&!(node.offsetWidth<=1&&node.offsetHeight<=1) :
-      node.nodeType===3&&node.data.trim()))return null;
-    const css=getComputedStyle(box,'::before'),length=parseFloat(css.width),thickness=parseFloat(css.height);
-    const start=parseFloat(css.left)+(css.translate.startsWith('-50%')?-length/2:0),middle=parseFloat(css.top)+thickness/2;
-    if(css.content==='none'||css.display==='none'||css.visibility!=='visible'||css.opacity!=='1'||!/^rgb\(/.test(css.backgroundColor)||
-      ['transform','rotate','scale','filter','clipPath','maskImage','backgroundImage','boxShadow'].some(name=>(css[name]||'none')!=='none')||
-      ['Top','Right','Bottom','Left'].some(side=>parseFloat(css['border'+side+'Width']))||
-      !(length>=thickness)||!(parseFloat(css.borderTopLeftRadius)>=thickness/2)||!(Math.abs(middle-box.clientHeight/2)<1)||!Number.isFinite(start))return null;
-    return {backgroundColor:css.backgroundColor,start,length,thickness};
-  }
   function paintedTrack(el) {
     const box = el.parentElement;
     const slider=box.matches('[data-xg-opacity]');
     const drawn=renderer.accelerated;
-    if(!slider&&(native&&!drawn||!box.matches('[data-xg-switch]')))return;
+    // 스위치의 손잡이는 한 가지 색인 캡슐 안에 있다. CSS나 WebGL이 뒤를 굴절시킬 수 있으면 덧그릴 것이 없다.
+    if(!slider&&(native||drawn||!box.matches('[data-xg-switch]')))return;
     const canvas = document.createElement('canvas');
     canvas.className = slider ? 'xg-field xg-curve' : 'xg-field';
     canvas.setAttribute('aria-hidden','true');
@@ -734,8 +727,7 @@ function mount(root, config={}) {
     const input = box.querySelector('input');
     let key = '', look = null, lookAt;
     function paint() {
-      // 화면 밖의 스위치는 보일 때까지 미룬다.
-      if (drawn && (!api.stale || !slider && !items.get(box)?.near)) return;
+      if (drawn && !api.stale) return;
       api.stale = false;
       const field = panes.get(el)?.field;
       if (!field || !box.offsetWidth || !el.offsetWidth) {
@@ -755,21 +747,16 @@ function mount(root, config={}) {
         lookAt = sig;
         const css = track && getComputedStyle(track), line = track?.getBoundingClientRect();
         look = track ? {backgroundColor:css.backgroundColor, color:css.color, start:(line.left - rect.left) * w / rect.width,
-          length:line.width * w / rect.width, thickness:line.height * h / rect.height} : drawn ? switchTrack(box) || {} : {};
-        look.sigma = slider ? 0 : parseFloat(getComputedStyle(el).getPropertyValue('--xg-frost')) || 0;
+          length:line.width * w / rect.width, thickness:line.height * h / rect.height} : {};
+        if (switching) {
+          const css = getComputedStyle(box), brand = name => css.getPropertyValue('--xg-brand-progress'+name).trim();
+          look.color = root.dataset.xgTone === 'light' && brand('-dark') || brand('') || '#1686da';
+          look.sigma = parseFloat(getComputedStyle(el).getPropertyValue('--xg-frost')) || 0;
+        }
       }
-      if (drawn && !slider && !look.length) { canvas.remove(); key = ''; return; }
-      let left = (knob.left - rect.left) * w / rect.width, top = (knob.top - rect.top) * h / rect.height;
-      let kw = knob.width * w / rect.width, kh = knob.height * h / rect.height;
-      if (drawn && !slider) {
-        // 앱이 스위치를 돌리거나 뒤집어도 맞도록 스위치 안쪽의 좌표로 구한다.
-        const at = getComputedStyle(el), move = new DOMMatrixReadOnly(at.transform);
-        const width = parseFloat(at.width), height = parseFloat(at.height);
-        kw = width * Math.abs(move.a) + height * Math.abs(move.c); kh = width * Math.abs(move.b) + height * Math.abs(move.d);
-        left = (parseFloat(at.left) || 0) + move.e + (width - kw) / 2;
-        top = (parseFloat(at.top) || 0) + move.f + (height - kh) / 2;
-      }
-      const id = [w,h,left,top,kw,kh,on,value,look.backgroundColor,look.color,look.start,look.length,look.thickness,drawn||[look.sigma,spectralPower],field.key].join('/');
+      const left = (knob.left - rect.left) * w / rect.width, top = (knob.top - rect.top) * h / rect.height;
+      const kw = knob.width * w / rect.width, kh = knob.height * h / rect.height;
+      const id = [w,h,left,top,kw,kh,on,value,look.backgroundColor,look.color,look.start,look.length,look.thickness,slider||[look.sigma,spectralPower],field.key].join('/');
       if (!drawn && el.getAnimations().some(a => a.playState === 'running')) requestPaint();
       if (key === id) return;
       key = id;
@@ -777,7 +764,7 @@ function mount(root, config={}) {
     }
     function stroke({w,h,left,top,kw,kh,on,value,field,sigma}) {
       if (!canvas.isConnected) box.insertBefore(canvas,el);
-      if (slider || !native && !drawn) box.classList.add('xg-painted');
+      box.classList.add('xg-painted');
       const scale = slider ? clamp(devicePixelRatio,2,3) : Math.min(devicePixelRatio,2);
       const W = Math.round(w*scale), H = Math.round(h*scale);
       if(canvas.width!==W||canvas.height!==H){
@@ -795,14 +782,6 @@ function mount(root, config={}) {
         ctx.drawImage(field.rim,left,top,kw,kh);
         return;
       }
-      if (drawn) {
-        // 확대된 막대는 원래 막대를 항상 덮는다. CSS의 막대 위에 손잡이 안쪽만 같은 곡선으로 덧그린다.
-        ctx.save();
-        ctx.beginPath();ctx.roundRect(left,top,kw,kh,Math.min(kw,kh)/2);ctx.clip();
-        refractedTrack(ctx,left+kw/2,top+kh/2,kw,kh,look.start,look.length,look.thickness,0,look);
-        ctx.restore();
-        return;
-      }
       const fill = (x,length,height,paint) => {
         ctx.beginPath();
         ctx.roundRect(x,(h-height)/2,length,height,height/2);
@@ -810,8 +789,11 @@ function mount(root, config={}) {
         ctx.fill();
       };
       if (switching) {
-        const width = 49, start=(w-width)/2;
-        fill(start,width,22,on?'#1686da':'#8291a5');
+        const width = 60, start = (w - width) / 2;
+        ctx.save();
+        ctx.globalAlpha = on ? 0.66 : 0.36;
+        fill(start, width, 31, on ? look.color : '#7b8ca2');
+        ctx.restore();
       }
       const out=ctx.getImageData(0,0,W,H);
       const src=sigma>.12?frost(canvas,sigma*scale):out.data.slice();
@@ -1264,12 +1246,15 @@ const RasterLens=(()=>{
      chromaContrast=Math.max(chromaContrast,Math.abs(rimTint[c]-mid[c]));
    }
    const focus=ramp(.014,.22,Math.max(lumRange,chromaContrast*.98));
-   const pastelGuard=1-ramp(.76,.96,lMid)*.58;
+   const compactScale=ramp(16,56,Math.min(field.w,field.h));
+   const rimScale=.30+.70*compactScale;
+   const smallGlow=.24+.76*compactScale;
+   const pastelGuard=1-ramp(.64,.94,lMid)*.72;
    halo[0]=halo[1]=halo[2]=0;
    let finish=0;
    if(power>0){
      const shapeDisp=(.46+.52*opt.turn)*field.slab+.98*(1-field.slab);
-     const dispReach=11+11*clamp(.35+.45*opt.turn+.25*sceneHot,0,1);
+     const dispReach=(11+11*clamp(.35+.45*opt.turn+.25*sceneHot,0,1))*(.48+.52*compactScale);
      if(d<dispReach){
        const span=Math.min(3.2,len*.10+.26*opt.slope)*(.78+.38*sceneHot)*ratio;
        const along=v*oX-u*oY;
@@ -1279,20 +1264,21 @@ const RasterLens=(()=>{
        const gain=power*.52*shoulder*shapeDisp*(.74+.50*focus);
        rgb[0]+=glow[0]*gain;rgb[2]+=glow[2]*gain;
      }
-     // Translucent chromatic TIR waveguide ribbon hugging outer bezel (vivid color, never chalky white).
-     const lipFade=1-ramp(10,22,d);
-     const tubeW=3.8+3.8*wrapCurve+2.0*sceneHot;
-     const rimBand=Math.exp(-d/tubeW)*lipFade;
-     const wrapAmt=power*rimBand*focus*pastelGuard*(.38+.44*wrapCurve)*(.58+.42*sceneHot)*(1-veil*.45);
-     const lift=(.15+.32*sceneHot)*(.42+.58*focus)*(.68+.42*opt.turn)*pastelGuard;
-     const bounce=power*peak((d-1.4)/Math.max(3.8,tubeW))*lift;
+     // Translucent chromatic TIR waveguide ribbon scaled to element thickness (no milky donut on compact buttons).
+     const maxLipW=6+16*compactScale;
+     const lipFade=1-ramp(maxLipW*.45,maxLipW,d);
+     const tubeW=(3.8+3.8*wrapCurve+2.0*sceneHot)*rimScale;
+     const rimBand=Math.exp(-d/Math.max(1.2,tubeW))*lipFade;
+     const wrapAmt=power*rimBand*focus*pastelGuard*smallGlow*(.38+.44*wrapCurve)*(.58+.42*sceneHot)*(1-veil*.45);
+     const lift=(.15+.32*sceneHot)*(.42+.58*focus)*(.68+.42*opt.turn)*pastelGuard*smallGlow;
+     const bounce=power*peak((d-1.4*rimScale)/Math.max(1.8,tubeW))*lift;
      for(let c=0;c<3;c++){
        rgb[c]+=wrapAmt*(rimTint[c]-rgb[c]);
        halo[c]=bounce*rimTint[c];
      }
-     finish=power*focus*(.20+.32*sceneHot+.20*opt.turn);
+     finish=power*focus*smallGlow*(.20+.32*sceneHot+.20*opt.turn);
    }
-   resObj.ldX=ldX;resObj.ldY=ldY;resObj.bgBright=bgBright;resObj.sceneHot=sceneHot;resObj.focus=focus;resObj.finish=finish;resObj.pastelGuard=pastelGuard;
+   resObj.ldX=ldX;resObj.ldY=ldY;resObj.bgBright=bgBright;resObj.sceneHot=sceneHot;resObj.focus=focus;resObj.finish=finish;resObj.pastelGuard=pastelGuard;resObj.compactScale=compactScale;
   }
  // A floating layer has its own destination. Its rays still read the complete
  // scene, including the pixels outside the layer, just like the GPU path.
@@ -1382,20 +1368,21 @@ const RasterLens=(()=>{
        halo[0]=halo[1]=halo[2]=0;
        if(d<24){
          probeRim(rimInfo,rgb,opt,field,d,ratio,power,veil,x,y,cx,cy,ox,oy,u,v,nx,ny,axDir,ayDir);
-         const {ldX,ldY,bgBright,sceneHot,focus,finish,pastelGuard}=rimInfo;
+         const {ldX,ldY,bgBright,sceneHot,focus,finish,pastelGuard,compactScale}=rimInfo;
          const along=v*nx-u*ny;
          const specBroad=Math.min(1,Math.abs(nx*ldX+ny*ldY+along*.22))**5.5;
          const specPin=Math.min(1,Math.abs(nx*ldX+ny*ldY+along*.18))**20;
-         const cushionW=2.2+3.4*clamp(.25+.45*opt.turn+.30*sceneHot,0,1);
-         const lipFade=1-ramp(7,16,d);
-         const innerGlow=Math.exp(-d/cushionW)*lipFade;
-         const line=Math.exp(-(((d-.60)/Math.max(.55/ratio,.58))**2));
-         const contact=Math.exp(-(((d-1.35)/Math.max(.62/ratio,.90))**2));
-         cut=(.035+.065*Math.max(0,ny))*(1-.55*sceneHot)*contact;
-         const hairline=line*clamp(.10+.14*Math.max(0,-ny)+.44*bgBright+.48*specBroad*(.32+.68*sceneHot)+.38*specPin*(.38+.62*bgBright)+finish,0,.97);
-         const cushion=innerGlow*pastelGuard*(.018+.13*sceneHot*(.42+.58*opt.turn)+.08*specBroad*(.28+.72*bgBright));
+         const cushionW=(2.2+3.4*clamp(.25+.45*opt.turn+.30*sceneHot,0,1))*(.30+.70*compactScale);
+         const lipFade=1-ramp(2.2+4.8*compactScale,5.5+10.5*compactScale,d);
+         const innerGlow=Math.exp(-d/Math.max(1,cushionW))*lipFade;
+         const line=Math.exp(-(((d-.56)/Math.max(.50/ratio,.52))**2));
+         const contact=Math.exp(-(((d-1.35)/Math.max(.62/ratio,.88))**2));
+         cut=(.035+.065*Math.max(0,ny))*(1.42-.42*compactScale)*(1-.55*sceneHot*compactScale)*contact;
+         const brightLine=bgBright*((.45+.55*pastelGuard)*(1-compactScale)+compactScale);
+         const hairline=line*clamp(.14+.14*Math.max(0,-ny)+.42*brightLine+.50*specBroad*(.32+.68*sceneHot)+.38*specPin*(.38+.62*bgBright)+finish,0,.97);
+         const cushion=innerGlow*pastelGuard*(.28+.72*compactScale)*(.022+.13*sceneHot*(.42+.58*opt.turn)+.08*specBroad*(.28+.72*bgBright));
          shine=clamp(hairline+cushion,0,.96);
-         pinAdd=specPin*line*(.26+.38*sceneHot)*(1-veil*.32);
+         pinAdd=specPin*line*(.24+.36*sceneHot)*(.65+.35*compactScale)*(1-veil*.32);
          tintMix=.66*power*focus;
        }
        const coverage=ramp(-.86,.86,edge);
@@ -1538,13 +1525,14 @@ function damage(before,after,w,h,sx,sy){
  out vec4 outCol;
  uniform vec2 size;
  uniform sampler2D photo,soft,bg;
- uniform float fog,bare;
+ uniform float fog,bare,frostBoost;
  void main(){
    vec2 px=frame.xy+vec2(gl_FragCoord.x,grid.z-gl_FragCoord.y)*grid.xy;
    vec2 uv=px/size;
    if(bare>0.){outCol=textureLod(bg,uv,0.);return;}
    vec3 center=textureLod(photo,uv,0.).rgb;
    if(fog>0.)center=mix(center,textureLod(soft,uv,0.).rgb,fog);
+   if(frostBoost>.001)center=mix(center,textureLod(soft,uv,2.15).rgb,clamp(frostBoost*.94,0.,.94));
    outCol=vec4(center*coat.a+coat.rgb,1.);
  }`;
  const frag=`#version 300 es
@@ -1557,7 +1545,7 @@ function damage(before,after,w,h,sx,sy){
  out vec4 outCol;
  uniform vec2 size;
  uniform sampler2D photo,soft,environment;
- uniform float pixel,veil,power,restoreLight;
+ uniform float pixel,veil,power,restoreLight,frostBoost;
  uniform vec4 tint;
  uniform vec2 open;
  const vec3 LUMA=vec3(.224,.693,.083);
@@ -1708,10 +1696,14 @@ function damage(before,after,w,h,sx,sy){
      sharp=mix(fine(uv),sharp,smoothstep(.45,.72,reach));
    }
    float halfShort=min(halfSize.x,halfSize.y);
+   float compactScale=smoothstep(16.,56.,halfShort);
+   float rimScale=mix(.30,1.,compactScale);
+   float smallGlow=mix(.24,1.,compactScale);
    float slab=1.-smoothstep(.36,.82,radius/max(.5,halfShort));
    float depth=mix(min(34.,.92*radius),clamp(.65*radius+14.,18.,36.),slab);
    float frost=smoothstep(.22,1.,veil)*.56*smoothstep(.16,max(.5,depth),d);
    vec3 scene=frost>.001?mix(sharp,textureLod(soft,uv,0.).rgb,frost):sharp;
+   if(frostBoost>.001)scene=mix(scene,textureLod(soft,uv,2.15).rgb,clamp(frostBoost*mix(.32,.94,smoothstep(1.2,11.,d)),0.,.94));
    if(restoreLight>0. && slope>.16)
      scene=mix(scene,textureLod(environment,uv,0.).rgb,.65*smoothstep(.16,.88,slope));
    float finish=0.,bgBright=0.,sceneHot=0.,focus=0.,pastelGuard=1.;
@@ -1760,11 +1752,11 @@ function damage(before,after,w,h,sx,sy){
      vec3 rimDelta=abs(rimTint-sharp);
      float chromaContrast=max(rimDelta.r,max(rimDelta.g,rimDelta.b));
      focus=smoothstep(.014,.22,max(lumRange,chromaContrast*.98));
-     pastelGuard=1.-smoothstep(.76,.96,lMid)*.58;
+     pastelGuard=1.-smoothstep(.64,.94,lMid)*.72;
      if(power>0.){
        // Delicate 1-pass crystalline chromatic dispersion modulated by shape curvature & bright edges.
        float shapeDisp=mix(.46+.52*turn,.98,1.-slab);
-       float dispReach=mix(11.,22.,clamp(.35+.45*turn+.25*sceneHot,0.,1.));
+       float dispReach=mix(11.,22.,clamp(.35+.45*turn+.25*sceneHot,0.,1.))*mix(.48,1.,compactScale);
        if(d<dispReach){
          float span=min(3.2,rLen*.10+.26*slope)*(.78+.38*sceneHot);
          float along=dot(a/halfSize,tang);
@@ -1774,14 +1766,15 @@ function damage(before,after,w,h,sx,sy){
          float shoulder=(1.-smoothstep(.35,dispReach,d))*smoothstep(.02,.24,slope);
          scene+=disp*power*.52*shoulder*shapeDisp*(.74+.50*focus);
        }
-       // Translucent chromatic TIR waveguide ribbon hugging outer bezel (vivid color, never chalky white).
-       float lipFadeW=1.-smoothstep(10.,22.,d);
-       float tubeW=3.8+3.8*wrapCurve+2.0*sceneHot;
-       float rimBand=exp(-d/tubeW)*lipFadeW;
-       float wrapAmt=power*rimBand*focus*pastelGuard*(.38+.44*wrapCurve)*(.58+.42*sceneHot)*(1.-veil*.45);
+       // Translucent chromatic TIR waveguide ribbon scaled to element thickness (no milky donut on compact buttons).
+       float maxLipW=mix(6.,22.,compactScale);
+       float lipFadeW=1.-smoothstep(maxLipW*.45,maxLipW,d);
+       float tubeW=(3.8+3.8*wrapCurve+2.0*sceneHot)*rimScale;
+       float rimBand=exp(-d/max(1.2,tubeW))*lipFadeW;
+       float wrapAmt=power*rimBand*focus*pastelGuard*smallGlow*(.38+.44*wrapCurve)*(.58+.42*sceneHot)*(1.-veil*.45);
        scene=mix(scene,rimTint,wrapAmt);
-       light=power*rimTint*peak((d-1.4)/max(3.8,tubeW))*(.15+.32*sceneHot)*(.42+.58*focus)*(.68+.42*turn)*pastelGuard;
-       finish=power*focus*(.20+.32*sceneHot+.20*turn);
+       light=power*rimTint*peak((d-1.4*rimScale)/max(1.8,tubeW))*smallGlow*(.15+.32*sceneHot)*(.42+.58*focus)*(.68+.42*turn)*pastelGuard;
+       finish=power*focus*smallGlow*(.20+.32*sceneHot+.20*turn);
      }
    }
    vec3 rgb=mix(scene,vec3(251.,251.,254.)/255.,veil);
@@ -1790,19 +1783,20 @@ function damage(before,after,w,h,sx,sy){
      float along=dot(a/halfSize,vec2(-n.y,n.x));
      float specBroad=pow(clamp(abs(dot(n,localLightDir)+along*.22),0.,1.),5.5);
      float specPin=pow(clamp(abs(dot(n,localLightDir)+along*.18),0.,1.),20.);
-     float cushionW=mix(2.2,5.6,clamp(.25+.45*turn+.30*sceneHot,0.,1.));
-     float lipFade=1.-smoothstep(7.,16.,d);
-     float innerGlow=exp(-d/cushionW)*lipFade;
-     float contact=(d-1.35)/max(.62*pixel,.90);
-     float line=(d-.60)/max(.55*pixel,.58);
+     float cushionW=mix(2.2,5.6,clamp(.25+.45*turn+.30*sceneHot,0.,1.))*mix(.30,1.,compactScale);
+     float lipFade=1.-smoothstep(mix(2.2,7.,compactScale),mix(5.5,16.,compactScale),d);
+     float innerGlow=exp(-d/max(1.,cushionW))*lipFade;
+     float contact=(d-1.35)/max(.62*pixel,.88);
+     float line=(d-.56)/max(.50*pixel,.52);
      float linePeak=exp(-line*line);
-     float shadeCut=(.035+.065*max(0.,n.y))*(1.-.55*sceneHot)*exp(-contact*contact);
+     float shadeCut=(.035+.065*max(0.,n.y))*mix(1.42,1.,compactScale)*(1.-.55*sceneHot*compactScale)*exp(-contact*contact);
      rgb*=1.-shadeCut;
-     float hairline=linePeak*clamp(.10+.14*max(0.,-n.y)+.44*bgBright+.48*specBroad*(.32+.68*sceneHot)+.38*specPin*(.38+.62*bgBright)+finish,0.,.97);
-     float cushion=innerGlow*pastelGuard*(.018+.13*sceneHot*(.42+.58*turn)+.08*specBroad*(.28+.72*bgBright));
+     float brightLine=bgBright*mix(.45+.55*pastelGuard,1.,compactScale);
+     float hairline=linePeak*clamp(.14+.14*max(0.,-n.y)+.42*brightLine+.50*specBroad*(.32+.68*sceneHot)+.38*specPin*(.38+.62*bgBright)+finish,0.,.97);
+     float cushion=innerGlow*pastelGuard*mix(.28,1.,compactScale)*(.022+.13*sceneHot*(.42+.58*turn)+.08*specBroad*(.28+.72*bgBright));
      vec3 specColor=mix(vec3(1.),clamp(rimTint*1.18+.14,0.,1.),.66*power*focus);
      rgb=mix(rgb,specColor,clamp(hairline+cushion,0.,.96));
-     rgb+=specColor*(specPin*linePeak*(.26+.38*sceneHot)*(1.-veil*.32));
+     rgb+=specColor*(specPin*linePeak*(.24+.36*sceneHot)*mix(.65,1.,compactScale)*(1.-veil*.32));
    }
    outCol=vec4(rgb,coverage);
  }`;
@@ -1962,7 +1956,7 @@ function damage(before,after,w,h,sx,sy){
  }`;
  const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255);
  const PHOTO=0,SOFT=1,LIGHT=2,RAW=3,MASK=4,SCRATCH=5,INPUT=6,PREV=7,CURR=8,BELOW=9;
- let steps,textures,target,rawKey,lightKey,themeSlots,paper,limits,epoch=0;
+ let steps,textures,target,rawKey,lightKey,themeSlots,paper,limits,snapFmt,epoch=0;
  function makeTex(width,height,format=gl.RGB10_A2,levels=1){
    const id=gl.createTexture();
    gl.bindTexture(gl.TEXTURE_2D,id);
@@ -2184,7 +2178,7 @@ function damage(before,after,w,h,sx,sy){
      for(const key of names)uniforms[key]=gl.getUniformLocation(program,key);
      return uniforms;
    }
-   const material=['area','frame','grid','size','photo','soft'];
+   const material=['area','frame','grid','size','photo','soft','frostBoost'];
    base=link(flat,[...material,'bg','bare','fog','coat'],sh(gl.VERTEX_SHADER,tiles));
    loc=link(frag,[...material,'shape','pixel','veil','power','environment','restoreLight','tint','open'],sh(gl.VERTEX_SHADER,vert));
    lens=link(bubble,['rect','frame','grid','pixel','radius','power','knob','from','within','bar','corner','strength','below'],sh(gl.VERTEX_SHADER,quad));
@@ -2203,6 +2197,7 @@ function damage(before,after,w,h,sx,sy){
    steps={exposure:link(exposure,optics,cover),grade:link(grade,optics,cover),diffusion:link(diffusion,optics,cover),
      resample:link(resample,optics,cover)};
    textures=[];themeSlots=[null,null];target=gl.createFramebuffer();rawKey='';lightKey='';shown='';
+   snapFmt=gl.getContextAttributes()?.alpha?gl.RGBA8:gl.RGB8;
    gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
  }
  // 화면에 표시된 뒤의 캔버스는 비어 있을 수 있다. 그린 직후에만 부른다.
@@ -2211,7 +2206,7 @@ function damage(before,after,w,h,sx,sy){
    if(!gl||gl.isContextLost())return false;
    const cw=surfaceCanvas.width,ch=surfaceCanvas.height;
    if(!cw||!ch)return false;
-   allocate(unit,cw,ch,gl.RGB8);
+   allocate(unit,cw,ch,snapFmt);
    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
    gl.copyTexSubImage2D(gl.TEXTURE_2D,0,0,0,0,0,cw,ch);
    return true;
@@ -2285,7 +2280,7 @@ function damage(before,after,w,h,sx,sy){
    gl.uniform1f(base.bare,0);
  }
  // 장면의 어느 영역을 몇 배로 그리고 무엇을 입힐지 정한다. 세 셰이더는 항상 같은 값을 쓴다.
- function stage(x,y,width,height,pixel,veil,ink,alpha){
+ function stage(x,y,width,height,pixel,veil,ink,alpha,frost=0){
    const {width:W,height:H}=surfaceCanvas;
    for(const u of [lens,base,loc]){
      gl.useProgram(u.program);
@@ -2293,9 +2288,11 @@ function damage(before,after,w,h,sx,sy){
      // 같은 화소는 정점과 삼각형 분할에 관계없이 같은 광선을 읽는다.
      gl.uniform3f(u.grid,width/W,height/H,H);
      if(u!==base)gl.uniform1f(u.pixel,pixel);
-     else gl.uniform4f(u.coat,...[251,251,254].map((c,i)=>c/255*veil*(1-alpha)+ink[i]*alpha),(1-veil)*(1-alpha));
+     if(u!==lens)gl.uniform1f(u.frostBoost,frost);
    }
-   gl.uniform4f(loc.tint,...ink,alpha);
+   gl.uniform1f(loc.veil,veil);gl.uniform4f(loc.tint,...ink,alpha);
+   gl.useProgram(base.program);gl.uniform1f(base.fog,.56*smooth(clamp((veil-.22)/.78,0,1)));
+   gl.uniform4f(base.coat,...[251,251,254].map((c,i)=>c/255*veil*(1-alpha)+ink[i]*alpha),(1-veil)*(1-alpha));
  }
  // 손잡이와 탭의 렌즈는 이미 그린 판을 다시 읽는다. 여러 개의 자리를 한 번에 복사한 뒤 그린다.
  function refract(list,power,x,y,kx,ky){
@@ -2314,7 +2311,7 @@ function damage(before,after,w,h,sx,sy){
      }
      if(!spots.length)return;
      const old=textures[BELOW];
-     allocate(BELOW,Math.max(wide,old?.width??0),Math.max(tall,old?.height??0),gl.RGB8);
+     allocate(BELOW,Math.max(wide,old?.width??0),Math.max(tall,old?.height??0),snapFmt);
      for(const s of spots)gl.copyTexSubImage2D(gl.TEXTURE_2D,0,s.at,0,s.left,H-s.bottom,s.right-s.left,s.bottom-s.top);
      const {width:tw,height:th}=textures[BELOW];
      gl.useProgram(lens.program);gl.uniform1f(lens.power,dispersion?.5*power:0);gl.enable(gl.BLEND);
@@ -2339,7 +2336,7 @@ function damage(before,after,w,h,sx,sy){
  }
  // 떠 있는 판은 스크롤되는 글자를 가려야 하므로 자기 캔버스가 따로 필요하다.
  // 같은 텍스처로 이 캔버스의 왼쪽 위에 그린 뒤 GPU에서 옮긴다. 장면은 그다음에 다시 그린다.
- function paintDock({layer,x,y,width,height,rad,open,lenses},key,veil,power,ink,alpha){
+ function paintDock({layer,x,y,width,height,rad,open,frosted,lenses},key,veil,power,ink,alpha){
    const {width:cw,height:ch}=surfaceCanvas;
    const W=Math.max(1,Math.round(width*res)),H=Math.max(1,Math.round(height*res)),kx=W/width,ky=H/height;
    // 브라우저가 레이어를 물리 화소에 맞추므로 배경도 같은 화소에서 읽는다.
@@ -2347,6 +2344,8 @@ function damage(before,after,w,h,sx,sy){
    if(layer.width!==W)layer.width=W;
    if(layer.height!==H)layer.height=H;
    const g=layer.getContext('2d',{alpha:false});
+   const dockVeil=frosted?Math.min(.86,veil+.22):veil;
+   const dockFrost=frosted?.90:0;
    // 화면보다 긴 판도 배율을 낮추지 않고 화면 크기의 조각으로 나눠 그린다.
    // 조각의 경계에 걸친 렌즈는 양쪽을 다 읽을 수 있게 그 자리를 마지막에 따로 그린다.
    const parts=[];
@@ -2360,7 +2359,8 @@ function damage(before,after,w,h,sx,sy){
    for(const [left,top,wide,tall] of parts){
      const tw=Math.min(wide,W-left),th=Math.min(tall,H-top),at=x+left/kx,from=y+top/ky;
      const pixel=Math.max(1/kx,1/ky),self=[{x,y,width,height,rad,open}];
-     stage(at,from,cw/kx,ch/ky,pixel,veil,ink,alpha);
+     stage(at,from,cw/kx,ch/ky,pixel,dockVeil,ink,alpha,dockFrost);
+     gl.useProgram(loc.program);
      gl.uniform2f(loc.open,...open);
      scenery(x,y,width,height,self,pixel);
      plates(self,pixel);
@@ -2377,12 +2377,11 @@ function damage(before,after,w,h,sx,sy){
    const ink=(light?[243,249,255]:[7,21,42]).map(c=>c/255),alpha=shadeAlpha(light,veil,state.contrast);
    const pass=wave?(performance.now()-wave.start)/660:0;
    if(pass>=1)wave.end();
-   gl.useProgram(base.program);gl.uniform1f(base.fog,.56*smooth(clamp((veil-.22)/.78,0,1)));
-   gl.useProgram(loc.program);gl.uniform1f(loc.veil,veil);gl.uniform1f(loc.power,dispersion?power:0);
+   gl.useProgram(loc.program);gl.uniform1f(loc.power,dispersion?power:0);
    let dirty=force;
    for(const dock of docks){
-     const {layer,x,y,width,height,rad,open,lenses}=dock;
-     const at=[key,epoch,state.contrast,x,y,width,height,rad,open,...lenses.map(l=>l.key)].join('/');
+     const {layer,x,y,width,height,rad,open,frosted,lenses}=dock;
+     const at=[key,epoch,state.contrast,x,y,width,height,rad,open,frosted?1:0,...lenses.map(l=>l.key)].join('/');
      if(layer.dataset.at===at)continue;
      dirty=true;
      paintDock(dock,at,veil,power,ink,alpha);
@@ -2452,7 +2451,7 @@ function damage(before,after,w,h,sx,sy){
        if(!entry.dockW||!entry.dockH)continue;
        docks.push({entry,r,fitX:el.offsetWidth/r.width,fitY:el.offsetHeight/r.height,
          layer:entry.wash,x:r.left+entry.dockL,y:r.top+entry.dockT,width:entry.dockW,height:entry.dockH,
-         rad:entry.rad,open:entry.open});
+         rad:entry.rad,open:entry.open,frosted:el.classList.contains('xg-sheet')||el.dataset.xgLayer==='frosted'});
        continue;
      }
      if(fresh){
@@ -2530,9 +2529,9 @@ function damage(before,after,w,h,sx,sy){
      RasterLens.frame(surface,soft,ctx2,id,backdrop,radiance,true);
      const tint=[...(light?[243,249,255]:[7,21,42]).map(c=>c/255),shadeAlpha(light,veil,state.contrast)];
      for(const dock of docks){
-       const {layer,x,y,width,height,rad,open}=dock;
-       const at=[key,epoch,state.contrast,x,y,width,height,rad,open].join('/');
-       if(layer.dataset.at!==at)RasterLens.panel(dock,at,tint,res,veil,power);
+       const {layer,x,y,width,height,rad,open,frosted}=dock;
+       const at=[key,epoch,state.contrast,x,y,width,height,rad,open,frosted?1:0].join('/');
+       if(layer.dataset.at!==at)RasterLens.panel(dock,at,tint,res,frosted?Math.min(.86,veil+.22):veil,power);
      }
    }
    const sameLayout=previous?.id===id&&body.length===previous.body.length&&body.every(({r,rad,el},i)=>{
@@ -2687,7 +2686,7 @@ function damage(before,after,w,h,sx,sy){
    for(const animation of root.getAnimations({subtree:true})){
      const {effect}=animation,el=effect?.target;
      if(!el||animation.playState!=='running')continue;
-     const track=tracks.get(effect.pseudoElement==='::before'?items.get(el)?.lens:el);
+     const track=!effect.pseudoElement&&tracks.get(el);
      let names=named.get(animation);
      if(!names)named.set(animation,names=animation.transitionProperty?[animation.transitionProperty]:[...new Set(effect.getKeyframes().flatMap(Object.keys))]);
      const is=what=>!effect.pseudoElement&&names.some(name=>kindOf(name)[what]);
@@ -2904,8 +2903,9 @@ function frame(force,geom){
     cancelAnimationFrame(scheduled);scheduled=0;
     if(first)root.dispatchEvent(new CustomEvent('xg-error',{detail:error}));
   }
-  // 막대를 덧그리다 실패해도 유리는 그대로 둔다.
-  if(renderer.accelerated&&!failed)try{paintTracks()}catch(error){reportError(error)}
+  // 막대를 덧그리다 실패해도 유리는 그대로 둔다. 전환을 시작하는 클릭에서는 막대를 이어지는 프레임에 맡긴다.
+  // 테마를 바꾼 직후에 재면 브라우저가 페이지 전체의 스타일을 그 자리에서 다시 계산한다.
+  if(renderer.accelerated&&!failed&&!geom)try{paintTracks()}catch(error){reportError(error)}
   looks.takeRecords();
   drawnAt=document.timeline.currentTime;
 }
@@ -3085,5 +3085,5 @@ try {
 } catch(error) {destroy();throw error}
 return api;
 }
-global.GlassomUI=Object.freeze({mount,version:'3.2.0'});
+global.GlassomUI=Object.freeze({mount,version:'3.5.1'});
 })(window);
