@@ -83,9 +83,11 @@
 
 ## 3.2의 렌더링과 성능
 
-4도형(`slab`·`squircle`·`capsule`·`disk`)별 풀바디 곡면과 삼각함수 없는 하드웨어 밉맵 기반 윤곽선 추적 TIR 테두리 광도파관을 WebGL 2, Canvas 2D, Android AGSL, Metal, 독립 GLSL에 동일하게 적용했습니다. 웹 렌더러는 Read-First Zero-Reflow 루프, 스코프 CSS 커스텀 프로퍼티(`contain: style`), 영역 분할(`SCISSOR_TEST`) 불투명도 갱신, 이중 테마 GPU 텍스처 캐시, `gl.copyTexSubImage2D` 기반 순수 WebGL 리플 테마 전환으로 120fps(≤ 8.33ms/frame) 및 ≤ 10ms 응답 지연 파이프라인을 구성했습니다.
+4도형(`slab`·`squircle`·`capsule`·`disk`)별 풀바디 곡면과 삼각함수 없는 하드웨어 밉맵 기반 윤곽선 추적 TIR 테두리 광도파관을 WebGL 2, Canvas 2D, Android AGSL, Metal, 독립 GLSL에 동일하게 적용했습니다. 웹 렌더러는 스타일 쓰기와 좌표 읽기를 각각 모은 프레임 루프, 스코프 CSS 커스텀 프로퍼티(`contain: style`), 장면과 조작부 렌즈를 한 번에 묶어 그리는 WebGL, 이중 테마 GPU 텍스처 캐시, `gl.copyTexSubImage2D` 기반 순수 WebGL 리플 테마 전환으로 120fps(≤ 8.33ms/frame) 및 ≤ 10ms 응답 지연 파이프라인을 구성했습니다.
 
 Chrome 159(Windows, WebGL 2)에서 도시 사진으로 측정한 결과, 등속 입력(`--steady`) 기준 휴대폰 크기(`393×660 @2.625×`)에서 스크롤 `260.0fps`, 홈 불투명도 `261.5fps`, 설정 창 불투명도 `224.5fps`(p95 `4.07~7.82ms`, 16.67ms 초과 `0`), PC 크기(`1440×540 @1×`)에서 전 구간 `260.0fps`(p95 `4.08~4.09ms`)를 기록했습니다. 테마 전환 리플은 8회차 전 구간 `260.0~261.7fps`(클릭 처리 `1.1~2.3ms`, 첫 콜백 `3.3~4.6ms`, 프레임 드롭 `0`)였으며, 4× CPU 스로틀링 모바일 A/B 비교에서 `c7aae84` 대비 불투명도 드래그·테마 전환 프레임 작업 시간이 `4.0~6.1배` 단축되었습니다. [화면별 측정 결과](MEASUREMENTS.md) · [설정 창의 화질 비교와 최적화](OPTIMIZATION.md)
+
+3.5.1 이후에는 WebGL 2에서 조작부의 CSS 필터를 없애고, 불투명도를 드래그하는 동안 기본 판의 글자를 다시 칠하지 않게 했습니다. Apple M5의 144Hz 화면에서 휴대폰 크기의 설정 창 불투명도를 터치 이벤트로 드래그하면 86 → 131fps가 됐고, 프레임당 GPU 시간은 스크롤 4.1 → 1.9ms, 설정 창 12.0 → 6.2ms로 줄었습니다. [원인과 방법](OPTIMIZATION.md#351-이후-스크롤과-불투명도의-gpu-비용)
 
 ## 호환성과 이전
 
@@ -163,12 +165,12 @@ node tools/prism.mjs GlassomUI-Prism.html prism-shots
 
 [렌즈 비교 도구](tools/prism.mjs)는 같은 위치에서 세 모양을 캡처하고 키보드, 탭, 테마, 사진 변경과 대체 렌더러를 점검합니다. [앱](tools/capture.mjs)과 [갤러리](tools/gallery.mjs) 촬영 도구는 예제의 버튼, 키보드와 마우스 입력으로 장면을 만듭니다. [앱](tools/encode.sh)과 [갤러리](tools/encode-gallery.sh) 인코딩 도구는 브라우저 프레임을 WebP와 무음 MP4로 묶습니다. 영상은 일정한 간격으로 샘플링한 결과이며 기기의 실시간 성능 측정치는 아닙니다.
 
-- [자동 검사](skills/glassomui/scripts/check.mjs)는 색 분산을 꺼도 남는 굴절, 광원 이동, 단색의 중립성, 손잡이 경계, 터치 입력, 화면 맞춤과 접근성 설정 복원을 확인합니다.
+- [자동 검사](skills/glassomui/scripts/check.mjs)는 색 분산을 꺼도 남는 굴절, 광원 이동, 단색의 중립성, 손잡이 경계, 렌즈의 굴절, 화면이 제때 다시 그려지는지, 테마 전환 도중과 끝의 화면, 터치 입력, 화면 맞춤과 접근성 설정 복원을 확인합니다.
 - 3.5 웹(Vanilla · Tailwind)과 Prism·GLSL은 Windows Chrome 159(WebGL 2 및 Canvas 2D 폴백)에서, Android(`GlassomTokens` · `GlassOptics` · `GlassomScene` · `GlassomComposeKit`)는 JDK 21 + Android SDK 36 컴파일 및 실구동 Android API 36 에뮬레이터에서 4-셰이더 AGSL(2단 프로스티드 시트 · Prism Eclipse 스위치 · Prism 해석적 벡터 슬라이더 · 틴트 리퀴드 글래스 CTA) 실행까지 확인했습니다. Xcode의 SwiftUI·Metal 실물 빌드는 Apple 환경에서 추후 확인합니다.
 
 ### 내 화면의 성능 재기
 
-Chromium을 띄울 수 있는 환경에서 아래 명령을 실행합니다. 새 창을 전면에 두면 [측정 도구](tools/measure.mjs)가 도시 사진을 로컬로 열어 스크롤, 홈과 설정 창의 불투명도, 테마 전환을 시험합니다. 창 크기와 배율, 표시 프레임 간격, 클릭부터 첫 표시까지 걸린 시간을 표준 출력에 기록합니다. 사진이나 브라우저 원본 기록을 전송하지 않습니다.
+Chromium을 띄울 수 있는 환경에서 아래 명령을 실행합니다. 새 창을 전면에 두면 [측정 도구](tools/measure.mjs)가 도시 사진을 로컬로 열어 스크롤, 홈과 설정 창의 불투명도, 테마 전환을 시험합니다. 맨 앞의 `baseline`은 작은 사각형만 움직여 그 화면이 표시할 수 있는 프레임 수를 가늠합니다. 다른 동작의 fps가 이 값과 비슷하면 렌더러보다 화면이 먼저 한계에 닿은 것입니다. macOS의 Chrome에서는 가벼운 동작에 겹치는 프레임이 섞여 실제 상한보다 낮게 나올 수 있습니다. 한 번의 화면 갱신에 두 프레임이 겹치면 보이는 것만 fps로 세고, 겹친 수는 `overlapped`에 적습니다. 창 크기와 배율, 표시 프레임 간격, 클릭부터 첫 표시까지 걸린 시간을 표준 출력에 기록합니다. 사진이나 브라우저 원본 기록을 전송하지 않습니다.
 
 ```sh
 node tools/measure.mjs GlassomUI.html photos/city.jpg

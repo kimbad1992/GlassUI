@@ -20,10 +20,13 @@ if(process.env.GL_EGL==='1')args.push('--use-angle=gl-egl','--ignore-gpu-blockli
 const browser=await chromium.launch({headless:false,executablePath:process.env.CHROMIUM_PATH||undefined,args});
 const say=data=>console.log(JSON.stringify(data,(key,n)=>key!=='deviceScaleFactor'&&typeof n==='number'?Math.round(n*100)/100:n));
 const profiles=[['phone',393,660,2.625],['desktop',1440,540,1]];
-function intervals(shown){
-  if(shown.length<3)return {count:shown.length,fps:null};
+function intervals(stamps){
+  // Two frames can arrive in the same refresh of the display. Only the later one is visible, so count them once.
+  const shown=stamps.filter((t,i)=>i===stamps.length-1||stamps[i+1]-t>1000);
+  const overlapped=stamps.length-shown.length;
+  if(shown.length<3)return {count:shown.length,overlapped,fps:null};
   const gaps=shown.slice(1).map((t,i)=>(t-shown[i])/1000).sort((a,b)=>a-b);
-  return {count:shown.length,fps:gaps.length*1e6/(shown.at(-1)-shown[0]),
+  return {count:shown.length,overlapped,fps:gaps.length*1e6/(shown.at(-1)-shown[0]),
     p95:gaps[Math.ceil(gaps.length*.95)-1],maxMs:gaps.at(-1),over60:gaps.filter(t=>t>1000/60).length};
 }
 async function run([device,width,height,deviceScaleFactor]){
@@ -67,7 +70,8 @@ async function run([device,width,height,deviceScaleFactor]){
     }
   });
   await cdp.send('Tracing.start',{categories:'blink.user_timing,disabled-by-default-display.framedisplayed'});
-  for(const phase of ['scroll','opacity','sheet']){
+  // The baseline moves a small square on every tick. It shows how many frames this display can present at all.
+  for(const phase of ['baseline','scroll','opacity','sheet']){
     if(phase==='scroll'&&details.span<24)continue;
     if(phase==='sheet'){
       await page.click('#settings');
@@ -76,6 +80,11 @@ async function run([device,width,height,deviceScaleFactor]){
     }
     const counts=await page.evaluate(({phase,steady})=>new Promise(resolve=>{
       const slider=document.querySelector(phase==='sheet'?'#sheet-haze':'#glass');
+      const probe=document.createElement('i');
+      if(phase==='baseline'){
+        probe.style.cssText='position:fixed;left:0;top:0;z-index:99;width:9px;height:9px;background:#789;will-change:transform';
+        document.body.append(probe);
+      }
       const distance=Math.min(700,document.scrollingElement.scrollHeight-innerHeight);
       // Integer coordinates can repeat around the ends of an eased path.
       // The steady control uses a different setting or pixel at every tick.
@@ -85,17 +94,18 @@ async function run([device,width,height,deviceScaleFactor]){
         if(!n){performance.mark('measure-start');t0=t}
         const fraction=steady?n/steps:Math.min((t-t0)/1800,1);
         const progress=steady?1-Math.abs(2*fraction-1):(1-Math.cos(2*Math.PI*fraction))*.5;
-        const value=Math.round(phase==='scroll'?distance*progress:5+90*progress);
+        const value=phase==='baseline'?n:Math.round(phase==='scroll'?distance*progress:5+90*progress);
         if(previous!==value)distinct++;
         previous=value;
-        if(phase==='scroll')scrollTo(0,value);
+        if(phase==='baseline')probe.style.transform='translateX('+n%90+'px)';
+        else if(phase==='scroll')scrollTo(0,value);
         else {
           slider.value=value;
           slider.dispatchEvent(new Event('input',{bubbles:true}));
         }
         n++;
         if(fraction<1)requestAnimationFrame(tick);
-        else {performance.mark('measure-stop');resolve({callbackCount:n,distinct})}
+        else {performance.mark('measure-stop');probe.remove();resolve({callbackCount:n,distinct})}
       }
       requestAnimationFrame(tick);
     }),{phase,steady});

@@ -190,11 +190,11 @@
   position:relative;isolation:isolate;
   --xg-ink:#07121e;--xg-muted:#152a42;--xg-accent:var(--xg-brand-accent,#003873);--xg-progress:var(--xg-brand-progress,#006cd7);
   --xg-highlight:rgb(255 255 255 / .27);--xg-border:rgb(27 42 62 / .15);
-  --xg-page-ink:#fff;--xg-paper:#edf4fd;--xg-lift:0 8px 22px #06133029,0 1px 3px #0c172612;
+  --xg-page-ink:#fff;--xg-shade-ink:rgb(243 249 255);--xg-paper:#edf4fd;--xg-lift:0 8px 22px #06133029,0 1px 3px #0c172612;
 }
 :where([data-xg-root][data-xg-tone=light]) {
   --xg-ink:#fff;--xg-muted:#e5f2ff;--xg-accent:var(--xg-brand-accent-dark,#c1efff);--xg-progress:var(--xg-brand-progress-dark,#5cdeff);
-  --xg-highlight:rgb(248 253 255 / .14);--xg-border:rgb(224 242 255 / .22);
+  --xg-highlight:rgb(248 253 255 / .14);--xg-border:rgb(224 242 255 / .22);--xg-shade-ink:rgb(7 21 42);
   --xg-paper:#14263f;
 }
 :where([data-xg-root][data-xg-theme=light]) {
@@ -216,6 +216,24 @@
 :where([data-xg-pane=pill],[data-xg-float=pill],[data-xg-tabs]) {border-radius:999px}
 :where([data-xg-pane=circle]) {border-radius:50%;aspect-ratio:1}
 [data-xg-render=lens] :is([data-xg-pane],[data-xg-float]) {background:var(--xg-legibility,transparent)}
+/* 글자가 많은 판의 명암 보정을 더 진하게 할 때 --xg-shade에 0~1의 최소 농도를 준다. 그 안의 다른 판에는 이어지지 않는다. */
+@property --xg-shade {syntax:"<number>";inherits:false;initial-value:0}
+@supports (color:color-mix(in srgb,red,blue)) {
+  [data-xg-render=lens] :is([data-xg-pane],[data-xg-float]) {
+    background:color-mix(in srgb,var(--xg-legibility,transparent),var(--xg-shade-ink) calc(100% * var(--xg-shade,0)));
+  }
+}
+/* 불투명도가 움직이는 동안에는 보정을 ::before 레이어로 나누고 투명도만 바꾼다. 판과 글자를 매번 다시 칠하지 않는다.
+   판에 남긴 투명한 색은 표시다. 기본 배경과 우선순위가 같아서, 앱이 정한 배경이 생기면 그 색이 보이고 나눈 보정을 거둔다. */
+@property --xg-tint {syntax:"<number>";inherits:false;initial-value:0}
+[data-xg-render=lens] [data-xg-tinted] {background:rgb(1 2 3 / 0)}
+:where([data-xg-render=lens]) [data-xg-tinted]::before {
+  all:initial;visibility:inherit;content:"";position:absolute;inset:0;z-index:-2147483647;pointer-events:none;border-radius:inherit;
+  background:rgb(7 21 42);--xg-tint:inherit;opacity:var(--xg-tint);will-change:opacity;
+  transition:none!important;animation:none!important;
+}
+/* 내용을 자르는 판은 그 경계가 모서리를 이미 둥글게 자른다. */
+:where([data-xg-render=lens]) [data-xg-tinted=clip]::before {border-radius:0}
 /* Layer 2 top-most nested glass on card: silky frosted elevation */
 [data-xg-render=lens] :is([data-xg-pane],[data-xg-float]) [data-xg-pane] {
   background:color-mix(in srgb, var(--xg-highlight) 82%, rgb(255 255 255 / .22));
@@ -229,7 +247,8 @@
 .xg-wash {z-index:-3}
 .xg-panel {z-index:-2;box-shadow:none}
 .xg-curve {z-index:1}
-.xg-panel::before,[data-xg=canvas] .xg-painted>.xg-glass::before {
+.xg-panel::before,[data-xg=canvas] .xg-painted>.xg-glass::before,
+[data-xg-engine=webgl2] .xg-glass[data-xg-own]::before {
   -webkit-backdrop-filter:none;backdrop-filter:none;
 }
 .xg-panel::before {background:linear-gradient(var(--xg-legibility),var(--xg-legibility)),rgb(251 251 254 / var(--xg-veil))}
@@ -252,6 +271,8 @@
   --xg-knob:48px;position:relative;display:grid;align-items:center;min-width:0;direction:ltr;
   color:var(--xg-progress);border-radius:24px;contain:style;
 }
+/* 손잡이가 움직일 때 둘레의 글자까지 다시 칠하지 않도록 움직이는 조각만 따로 합성한다. */
+[data-xg-engine=webgl2] [data-xg-opacity]>:is(.xg-line,.xg-thumb,.xg-field) {will-change:transform}
 [data-xg-opacity] input[type=range] {
   position:relative;appearance:none;-webkit-appearance:none;
   width:100%;margin:0;height:46px;touch-action:none;cursor:grab;
@@ -543,8 +564,10 @@
   .xg-hero h2 { font-size: clamp(22px, 2.4vw, 28px); margin-bottom: 3px; }
   .xg-hero p { font-size: 15px; }
 
-  /* Subtle midnight-glass readability boost in dark mode (preserves full refraction) */
-  [data-xg-tone=light][data-xg-render=lens] :where(.xg-card, .xg-hero, .xg-opacity-bar, .xg-input-pill) {
+  /* Subtle midnight-glass readability boost in dark mode (preserves full refraction).
+     --xg-shade tells the renderer the same strength, so it can move the tint into a layer while the opacity changes. */
+  [data-xg-tone=light] :where(.xg-card, .xg-hero, .xg-opacity-bar, .xg-input-pill) { --xg-shade: .16; }
+  [data-xg-tone=light][data-xg-render=lens] :where(.xg-card, .xg-hero, .xg-opacity-bar, .xg-input-pill):where(:not([data-xg-tinted])) {
     background: color-mix(in srgb, var(--xg-legibility) 84%, #06132a);
   }
 
