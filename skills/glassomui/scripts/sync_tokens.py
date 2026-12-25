@@ -99,9 +99,15 @@ def render_css_tokens(t: dict) -> str:
     --xg-ease-ripple: {mo["easeRipple"]};
     --xg-ease-hover: {mo["easeHover"]};
 
-    /* Optical defaults */
+    /* Optical defaults & 2-tier frosted layering */
     --xg-soft-blur: {op["softBlurPx"]}px;
+    --xg-frosted-blur: {op["frostedBlurPx"]}px;
     --xg-default-opacity: {op["defaultOpacity"]};
+    --xg-layer2-boost: {op["layer2OpacityBoost"]};
+    --xg-layer2-nested-boost: {op["layer2NestedBoost"]};
+    --xg-slider-track: {op["sliderTrackPx"]}px;
+    --xg-switch-width: {op["switchCapsuleWidthPx"]}px;
+    --xg-switch-height: {op["switchCapsuleHeightPx"]}px;
 
     /* Light-tone default palette (dark ink on bright glass) */
     --xg-ink: {cl["ink"]};
@@ -325,8 +331,16 @@ public enum GlassomTokens {{
         public static let defaultOpacity: Double = {op["defaultOpacity"]}
         public static let appOpacity: Double = {op["appOpacity"]}
         public static let softBlurPt: CGFloat = {op["softBlurPx"]}
+        public static let frostedBlurPt: CGFloat = {op["frostedBlurPx"]}
         public static let lightBlurPt: CGFloat = {op["lightBlurPx"]}
         public static let waveguideMaxReachPt: CGFloat = {op["waveguideMaxReachPt"]}
+        public static let layer2OpacityBoost: Double = {op["layer2OpacityBoost"]}
+        public static let layer2NestedBoost: Double = {op["layer2NestedBoost"]}
+        public static let layer2FrostStrength: Float = {op["layer2FrostStrength"]}
+        public static let layer2NestedFrost: Float = {op["layer2NestedFrost"]}
+        public static let sliderTrackPt: CGFloat = {op["sliderTrackPx"]}
+        public static let switchCapsuleWidthPt: CGFloat = {op["switchCapsuleWidthPx"]}
+        public static let switchCapsuleHeightPt: CGFloat = {op["switchCapsuleHeightPx"]}
     }}
 
     public enum Elevation {{
@@ -435,8 +449,16 @@ public final class GlassomTokens {{
         public static final int DEFAULT_OPACITY = {op["defaultOpacity"]};
         public static final int APP_OPACITY = {op["appOpacity"]};
         public static final float SOFT_BLUR_DP = {op["softBlurPx"]}f;
+        public static final float FROSTED_BLUR_DP = {op["frostedBlurPx"]}f;
         public static final float LIGHT_BLUR_DP = {op["lightBlurPx"]}f;
         public static final float WAVEGUIDE_MAX_REACH_DP = {op["waveguideMaxReachPt"]}f;
+        public static final int LAYER2_OPACITY_BOOST = {op["layer2OpacityBoost"]};
+        public static final int LAYER2_NESTED_BOOST = {op["layer2NestedBoost"]};
+        public static final float LAYER2_FROST_STRENGTH = {op["layer2FrostStrength"]}f;
+        public static final float LAYER2_NESTED_FROST = {op["layer2NestedFrost"]}f;
+        public static final float SLIDER_TRACK_DP = {op["sliderTrackPx"]}f;
+        public static final float SWITCH_CAPSULE_W_DP = {op["switchCapsuleWidthPx"]}f;
+        public static final float SWITCH_CAPSULE_H_DP = {op["switchCapsuleHeightPx"]}f;
     }}
 
     public static final class ElevationDp {{

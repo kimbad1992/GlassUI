@@ -2,13 +2,24 @@
 #include <SwiftUI/SwiftUI_Metal.h>
 using namespace metal;
 
-// Apply to the current, opaque background layer, before adding labels.
+// GlassomUI 3.5 Metal Optical Engine for SwiftUI (iOS 17+ / macOS 14+).
+// Apply to the current, opaque background layer before adding foreground labels.
 namespace xg {
+    inline float sat(float x){return clamp(x,0.f,1.f);}
+    inline float gauss(float x){return exp(-x*x);}
     inline float peak(float x){float k=max(0.f,1.f-x*x);return k*k;}
+    inline float smoothLine(float v, float w, float ds){return gauss(v/max(.62f/max(1.f,ds),w));}
+    inline float cov(float sd, float ds){return 1.f-smoothstep(-.76f,.76f,sd*max(1.f,ds));}
+    inline float boxDist(float2 a, float2 h, float r){
+        float2 e=abs(a)-h+r;
+        return length(max(e,0.f))+min(0.f,max(e.x,e.y))-r;
+    }
+    inline float railAt(float2 p, float startX, float endX, float cy, float rad, float ds){
+        return cov(length(float2(p.x-clamp(p.x,startX,endX),p.y-cy))-rad,ds);
+    }
     inline float4 sampleAt(SwiftUI::Layer layer, float4 bounds, float2 p){
         return float4(layer.sample(clamp(p,bounds.xy+.5f,bounds.xy+bounds.zw-.5f)));
     }
-    // One lightweight approximation of the secondary soft texture for SwiftUI.
     inline float3 diffuse(SwiftUI::Layer layer, float4 bounds, float2 q, float sigma){
         float2 x=float2(sigma*1.414214f,0.f),y=x.yx;
         float3 rgb=4.f*sampleAt(layer,bounds,q).rgb;
@@ -17,6 +28,12 @@ namespace xg {
         rgb+=sampleAt(layer,bounds,q+x+y).rgb+sampleAt(layer,bounds,q+x-y).rgb+
              sampleAt(layer,bounds,q-x+y).rgb+sampleAt(layer,bounds,q-x-y).rgb;
         return rgb/16.f;
+    }
+    // 2-ring silky 9.5pt frosted pass for Layer 2 overlapping sheets & nested glass controls.
+    inline float3 frostedBlur(SwiftUI::Layer layer, float4 bounds, float2 q){
+        float3 inner=diffuse(layer,bounds,q,3.2f);
+        float3 outer=diffuse(layer,bounds,q,7.4f);
+        return mix(inner,outer,0.58f);
     }
     inline float meniscusOffset(float f, float bevel, float lip, float pExp, float capRatio) {
         if (f <= 0.0f) return 0.0f;
@@ -102,32 +119,30 @@ namespace xg {
     }
     inline float rimEnergy(float3 c, float3 ref) {
         const float3 LUMA=float3(0.224f,0.693f,0.083f);
-        float sat=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b));
+        float satv=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b));
         float3 df=abs(c-ref);
-        return sat*0.85f+dot(c,LUMA)*0.72f+max(df.r,max(df.g,df.b))*1.65f;
+        return satv*0.85f+dot(c,LUMA)*0.72f+max(df.r,max(df.g,df.b))*1.65f;
     }
-
     inline float3 spectrum(float3 center, float3 red, float3 blue) {
-       float3 LUMA=float3(0.224f,0.693f,0.083f);
-       float3 dr=red-center,db=blue-center;
-       float2 d=float2(dot(dr,LUMA),dot(db,LUMA));
-       float3 diff=clamp(float3(dr.r,0.0f,db.b)*0.74f+float3(d.x,0.0f,d.y)*0.53f,float3(-0.48f),float3(0.48f));
-       float3 chroma=max(abs(dr-d.x),abs(db-d.y));
-       float bound=mix(0.205f,0.96f,smoothstep(0.024f,0.069f,max(chroma.x,max(chroma.y,chroma.z))));
-       float span=abs(diff.r-diff.b);
-       return diff*(bound/max(span,bound))*smoothstep(0.004f,0.087f,max(abs(d.x),abs(d.y)));
-     }
+        const float3 LUMA=float3(0.224f,0.693f,0.083f);
+        float3 dr=red-center,db=blue-center;
+        float2 d=float2(dot(dr,LUMA),dot(db,LUMA));
+        float3 diff=clamp(float3(dr.r,0.0f,db.b)*0.74f+float3(d.x,0.0f,d.y)*0.53f,float3(-0.48f),float3(0.48f));
+        float3 chroma=max(abs(dr-d.x),abs(db-d.y));
+        float bound=mix(0.205f,0.96f,smoothstep(0.024f,0.069f,max(chroma.x,max(chroma.y,chroma.z))));
+        float span=abs(diff.r-diff.b);
+        return diff*(bound/max(span,bound))*smoothstep(0.004f,0.087f,max(abs(d.x),abs(d.y)));
+    }
 }
 
 [[ stitchable ]] half4 glassomUI(float2 position, SwiftUI::Layer layer, float4 bounds,
                                   float4 paneRect, float corner, float veil, float role, float contrast,
-                                  float displayScale){
+                                  float displayScale, float frostLevel, float4 tintRgba, float darkMode){
     using namespace xg;
     const float2 p=position-paneRect.xy;
     const float2 size=paneRect.zw;
     const half4 original=layer.sample(position);
     const float aa=max(.15f,.86f/max(1.f,displayScale));
-    // p와 size는 판 안의 논리 좌표다. 유리와 색 분산의 지지 범위를 분리한다.
     float2 halfSize=size*0.5f;
     float r=min(min(halfSize.x,halfSize.y),corner);
     float2 a=p-halfSize;
@@ -141,7 +156,7 @@ namespace xg {
     bool selection=role>=0.5f && role<1.5f;
     bool knob=role>=1.5f && role<2.5f;
     bool nested=selection||knob;
-    float2 eye=nested?float2(0.0f):(2.0f*(paneRect.xy-bounds.xy)+paneRect.zw)/bounds.zw-1.0f;
+    float2 eye=nested?float2(0.0f):(2.0f*(paneRect.xy-bounds.xy)+paneRect.zw)/max(bounds.zw,float2(1.0f))-1.0f;
     eye*=rsqrt(1.0f+dot(eye,eye));
     float angle=dot(eye,float2(0.32f,-0.18f));
     float2 baseDir=float2(0.56f-0.83f*angle,0.83f+0.56f*angle)*rsqrt(1.0f+angle*angle);
@@ -152,9 +167,9 @@ namespace xg {
     float power=contrast>0.5f?0.0f:1.0f-veil*veil;
     float2 tangent=float2(-n.y,n.x);
     float along=dot(a/halfSize,tangent);
+    const float3 LUMA=float3(0.224f,0.693f,0.083f);
     float3 rgb;
     if(!nested){
-        const float3 LUMA=float3(0.224f,0.693f,0.083f);
         float4 optic=prismRay(a,halfSize,n,d,r,eye);
         float2 ray=optic.xy;
         float2 q=p-ray;
@@ -165,6 +180,11 @@ namespace xg {
         float frost=smoothstep(0.22f,1.0f,veil)*0.56f*smoothstep(0.16f,max(0.5f,depth),d);
         float3 mid=sampleAt(layer,bounds,paneRect.xy+q).rgb;
         float3 scene=frost>0.001f?mix(mid,diffuse(layer,bounds,paneRect.xy+q,2.35f),frost):mid;
+        float fLvl=sat(frostLevel);
+        if(fLvl>0.001f){
+            float innerMask=mix(0.32f,0.94f,smoothstep(1.2f,11.0f,d));
+            scene=mix(scene,frostedBlur(layer,bounds,paneRect.xy+q),clamp(fLvl*innerMask,0.0f,0.94f));
+        }
         float finish=0.0f,bgBright=0.0f,sceneHot=0.0f,focus=0.0f,pastelGuard=1.0f;
         float2 localLightDir=lightDir;
         float3 rimTint=float3(1.0f),light=float3(0.0f);
@@ -221,7 +241,7 @@ namespace xg {
                     float2 offset=(rn+0.28f*skew*tang)*span;
                     float3 disp=spectrum(mid,sampleAt(layer,bounds,paneRect.xy+q+offset*0.88f).rgb,sampleAt(layer,bounds,paneRect.xy+q-offset*1.08f).rgb);
                     float shoulder=(1.0f-smoothstep(0.35f,dispReach,d))*smoothstep(0.02f,0.24f,slope);
-                    scene+=disp*power*0.52f*shoulder*shapeDisp*(0.74f+0.50f*focus);
+                    scene+=disp*power*0.52f*shoulder*shapeDisp*(0.74f+0.50f*focus)*(1.0f-0.35f*fLvl);
                 }
                 float lipFadeW=1.0f-smoothstep(10.0f,22.0f,d);
                 float tubeW=3.8f+3.8f*wrapCurve+2.0f*sceneHot;
@@ -232,7 +252,14 @@ namespace xg {
                 finish=power*focus*(0.20f+0.32f*sceneHot+0.20f*turn);
             }
         }
-        rgb=mix(scene,float3(251.0f,251.0f,254.0f)/255.0f,veil)+light;
+        float3 veilCol=darkMode>0.5f?mix(float3(0.984f,0.984f,0.996f),float3(0.11f,0.17f,0.29f),fLvl*0.72f):float3(0.980f,0.988f,1.0f);
+        rgb=mix(scene,veilCol,veil)+light;
+        if(tintRgba.a>0.001f){
+            float bgLuma=dot(scene,LUMA);
+            float3 optTint=tintRgba.rgb*(0.82f+0.42f*bgLuma)+scene*0.20f;
+            rgb=mix(rgb,clamp(optTint,0.0f,1.0f),tintRgba.a);
+            rgb=mix(rgb,clamp(tintRgba.rgb*1.45f+float3(0.24f),0.0f,1.0f),exp(-d/5.5f)*0.24f);
+        }
         if(d<22.0f){
             float pixel=1.0f/max(1.0f,displayScale);
             float specBroad=pow(clamp(abs(dot(n,localLightDir)+along*0.22f),0.0f,1.0f),5.5f);
@@ -245,43 +272,179 @@ namespace xg {
             float linePeak=exp(-line*line);
             float shadeCut=(0.035f+0.065f*max(0.0f,n.y))*(1.0f-0.55f*sceneHot)*exp(-contact*contact);
             rgb*=1.0f-shadeCut;
-            float hairline=linePeak*clamp(0.10f+0.14f*max(0.0f,-n.y)+0.44f*bgBright+0.48f*specBroad*(0.32f+0.68f*sceneHot)+0.38f*specPin*(0.38f+0.62f*bgBright)+finish,0.0f,0.97f);
-            float cushion=innerGlow*pastelGuard*(0.018f+0.13f*sceneHot*(0.42f+0.58f*turn)+0.08f*specBroad*(0.28f+0.72f*bgBright));
-            float3 specColor=mix(float3(1.0f),clamp(rimTint*1.18f+0.14f,0.0f,1.0f),0.66f*power*focus);
+            float tintRimBoost=tintRgba.a>0.001f?0.30f:0.0f;
+            float hairline=linePeak*clamp(0.12f+tintRimBoost+0.14f*max(0.0f,-n.y)+0.44f*bgBright+0.48f*specBroad*(0.32f+0.68f*sceneHot)+0.38f*specPin*(0.38f+0.62f*bgBright)+finish,0.0f,0.98f);
+            float cushion=innerGlow*pastelGuard*(0.022f+0.13f*sceneHot*(0.42f+0.58f*turn)+0.08f*specBroad*(0.28f+0.72f*bgBright));
+            float3 specColor=tintRgba.a>0.001f
+                ? mix(float3(1.0f),clamp(tintRgba.rgb*1.45f+0.35f,0.0f,1.0f),0.35f)
+                : mix(float3(1.0f),clamp(rimTint*1.18f+0.14f,0.0f,1.0f),0.66f*power*focus);
             rgb=mix(rgb,specColor,clamp(hairline+cushion,0.0f,0.96f));
             rgb+=specColor*(specPin*linePeak*(0.26f+0.38f*sceneHot)*(1.0f-veil*0.32f));
         }
     }else{
-        float bevel=min(0.80f*r,selection?16.0f:28.0f);
-        float f=clamp(1.0f-d/max(0.5f,bevel),0.0f,1.0f);
-        float depth=(knob?0.33f:1.82f)*r*100.0f/76.0f;
-        float2 ray;
-        float offset;
-        if(knob){
-            // Keep the centre and both rail tangents fixed.
-            ray=a*float2(0.18f,0.32f)*peak(len/max(r,0.001f));
-            offset=length(ray);
-        }else{
-            offset=meniscusOffset(f,bevel,1.0f,1.75f,0.58f);
-            ray=n*offset+a*0.13f;
+        // Exact Prism selection() / knob() crystal lens (clear bevel rim + luminous center, ZERO shell!)
+        float bevel=min(0.80f*r,selection?16.0f:24.0f);
+        float f=sat(1.0f-d/max(0.5f,bevel));
+        float2 v=knob ? a*float2(0.24f,0.44f)*peak(len/max(r,0.001f)) : (n*meniscusOffset(f,bevel,1.0f,1.75f,0.58f)+a*0.13f);
+        float2 q=clamp(p-v,float2(0.5f),max(float2(0.5f),size-0.5f));
+        float3 light=sampleAt(layer,bounds,paneRect.xy+q).rgb;
+        float facet=peak((d-1.44f)/5.55f);
+        if(facet>0.001f&&power>0.0f){
+            float2 shift=v*min(0.17f,2.6f/max(0.001f,length(v)));
+            light+=spectrum(light,sampleAt(layer,bounds,paneRect.xy+q+shift).rgb,sampleAt(layer,bounds,paneRect.xy+q-shift).rgb)*power*facet*0.92f;
         }
-        float2 q=clamp(p-ray,float2(0.5f),max(float2(0.5f),size-0.5f));
-        rgb=sampleAt(layer,bounds,paneRect.xy+q).rgb;
-        if(power>0.0f&&offset>0.4f){
-            float rangePx=depth*0.625f+(selection?0.065f:0.05f)*max(size.x,size.y);
-            float2 shift=ray*min(0.22f,3.2f/max(0.01f,rangePx));
-            float2 sides=float2(sampleAt(layer,bounds,paneRect.xy+q-shift).rgb.r,sampleAt(layer,bounds,paneRect.xy+q+shift).rgb.b);
-            rgb.rb=mix(rgb.rb,sides,power*0.804f*peak((d-1.65f)/4.1f));
-        }
-        if(f>0.0f){
-            float line=exp(-d/0.52f);
-            float spec=pow(min(1.0f,abs(dot(n,lightDir)+along*0.28f)),5.0f);
-            float gleam=clamp(0.1f+spec*0.92f+smoothstep(0.15f,0.65f,-n.y)*0.26f,0.0f,1.0f);
-            float insetShade=exp(-abs(d-1.04f)/2.08f)*(0.038f+0.057f*max(n.y,0.0f));
-            float shine=line*gleam+0.099f*spec*f*f+0.036f*(1.0f-n.y)*f+max(n.y,0.0f)*pow(f,6.0f)*0.21f;
-            rgb*=1.0f-line*(1.0f-gleam)*0.37f-smoothstep(0.0f,1.0f,f*1.65f)*0.045f*(1.0f-spec)-insetShade;
-            rgb=mix(rgb,float3(1.0f),clamp(shine,0.0f,1.0f));
-        }
+        float norm=smoothstep(0.2f,8.0f,d);
+        float3 tint=mix(float3(0.976f,0.990f,1.0f),float3(0.324f,0.444f,0.610f),darkMode);
+        float carry=mix(0.268f,0.245f,darkMode);
+        rgb=mix(light,tint,carry*(0.43f+0.57f*norm));
+        float glint=pow(sat(abs(dot(n,baseDir)+0.22f*along)),5.5f);
+        float line=smoothLine(d-0.52f,0.46f,displayScale);
+        float lower=smoothLine(d-1.34f,0.89f,displayScale);
+        float glimmer=0.107f+0.34f*glint+0.117f*max(-n.y,0.0f)+0.065f*dot(light,LUMA);
+        rgb*=1.0f-lower*(0.037f+0.074f*max(0.0f,n.y));
+        rgb=mix(rgb,float3(1.0f),clamp(line*glimmer+0.031f*glint*gauss(d/4.0f),0.0f,1.0f));
     }
     return mix(original,half4(half3(rgb),1.0h),half(coverage));
+}
+
+// Exact Prism analytical vector-sharp crystal slider for SwiftUI (6.2pt rail + 48x31.6pt crystal lens)
+[[ stitchable ]] half4 glassomSlider(float2 position, SwiftUI::Layer layer, float4 bounds,
+                                      float4 sliderRect, float value, float4 accentCol,
+                                      float darkMode, float contrast, float displayScale){
+    using namespace xg;
+    const half4 orig=layer.sample(position);
+    float2 p=position-sliderRect.xy;
+    float2 sz=sliderRect.zw;
+    if(p.x<-8.f||p.y<-8.f||p.x>sz.x+8.f||p.y>sz.y+8.f) return orig;
+    float cy=sz.y*0.5f;
+    float2 h=float2(24.0f,15.8f);
+    float left=h.x;
+    float right=max(left+1.0f,sz.x-h.x);
+    float at=mix(left,right,sat(value));
+    float2 a=p-float2(at,cy);
+    float r=h.y;
+    float2 edge=a-clamp(a,-h+r,h-r);
+    float len=length(edge);
+    float2 n=edge/max(0.001f,len);
+    float sd=len+min(max(abs(a.x)-h.x+r,abs(a.y)-h.y+r),0.0f)-r;
+    float d=max(0.0f,-sd);
+
+    float fieldOut=railAt(p,left,right,cy,3.1f,displayScale);
+    float fillOut=railAt(p,left,at,cy,3.1f,displayScale)*smoothstep(0.0f,1.0f,at-left);
+    float3 muted=mix(float3(0.05f,0.17f,0.29f),float3(0.94f,0.966f,1.0f),darkMode);
+    float castDist=boxDist(a-float2(0.0f,2.0f),h,r);
+    float shadow=0.22f*peak(max(0.0f,castDist)/6.5f)*(1.0f-0.72f*fieldOut);
+
+    float3 outRgb=float3(orig.rgb);
+    outRgb=mix(outRgb,muted,(0.20f+0.09f*darkMode)*fieldOut);
+    outRgb=mix(outRgb,accentCol.rgb,fillOut);
+    outRgb*=1.0f-shadow;
+
+    float tCov=cov(sd,displayScale);
+    if(tCov<=0.001f) return half4(half3(outRgb),orig.a);
+
+    float gain=peak(len/r);
+    float2 q=p-a*float2(0.24f,0.44f)*gain;
+    float3 plate=sampleAt(layer,bounds,sliderRect.xy+q).rgb;
+    float field=railAt(q,left,right,cy,3.1f,displayScale);
+    float fillAt=railAt(q,left,at,cy,3.1f,displayScale)*smoothstep(0.0f,1.0f,at-left);
+    float3 outer=mix(plate,muted,(0.20f+0.09f*darkMode)*field);
+    outer=mix(outer,accentCol.rgb,fillAt);
+
+    float3 glass=mix(outer,mix(float3(1.0f),float3(0.60f,0.73f,0.88f),darkMode),(0.34f-0.075f*darkMode)*(1.0f-0.64f*field));
+    float f=peak(d/4.6f);
+    float ring=smoothLine(d-0.52f,0.46f,displayScale);
+    float flare=pow(sat(abs(dot(n,float2(0.56f,0.83f)))),4.0f);
+    if(contrast<0.5f){
+        float fR=railAt(q+a*0.045f,left,at,cy,3.1f,displayScale);
+        float fB=railAt(q-a*0.045f,left,at,cy,3.1f,displayScale);
+        glass.rb=mix(glass.rb,mix(plate.rb,accentCol.rb,float2(fR,fB)),0.42f*f);
+    }
+    glass*=1.0f-0.076f*f;
+    glass=mix(glass,float3(1.0f),clamp(ring*(0.40f+0.52f*flare),0.0f,1.0f));
+    glass+=f*0.08f*flare;
+    return half4(half3(mix(outRgb,glass,tCov)),orig.a);
+}
+
+// Exact Prism Day/Night Eclipse crystal toggle switch for SwiftUI (sin(pi*t) liquid spring stretch)
+[[ stitchable ]] half4 glassomSwitch(float2 position, SwiftUI::Layer layer, float4 bounds,
+                                      float4 switchRect, float t, float4 accentCol,
+                                      float darkMode, float contrast, float displayScale){
+    using namespace xg;
+    const half4 orig=layer.sample(position);
+    float2 p=position-switchRect.xy;
+    float2 sz=switchRect.zw;
+    if(p.x<-4.f||p.y<-4.f||p.x>sz.x+4.f||p.y>sz.y+4.f) return orig;
+    float2 center=sz*0.5f;
+    float2 trH=float2(30.0f,15.5f);
+    float trSd=boxDist(p-center,trH,trH.y);
+    float trCov=cov(trSd,displayScale);
+    float outDist=boxDist(p-center-float2(0.0f,1.4f),trH,trH.y);
+    float outShadow=0.11f*peak(max(0.0f,outDist)/4.2f);
+    float3 bgOut=float3(orig.rgb)*(1.0f-outShadow);
+    if(trCov<=0.001f) return half4(half3(bgOut),orig.a);
+
+    auto evalTrack = [&](float2 pt) -> float3 {
+        float2 a=pt-center;
+        float r=trH.y;
+        float2 e=a-clamp(a,-trH+r,trH-r);
+        float len=length(e);
+        float2 n=e/max(0.001f,len);
+        float sd=len+min(max(abs(a.x)-trH.x+r,abs(a.y)-trH.y+r),0.0f)-r;
+        float d=max(0.0f,-sd);
+        float f=sat(1.0f-d/r);
+        float2 q=pt-n*meniscusOffset(f,r,1.25f,1.38f,0.52f);
+        float3 bg=sampleAt(layer,bounds,switchRect.xy+q).rgb;
+        float3 offTint=mix(float3(0.56f,0.64f,0.75f),float3(0.26f,0.35f,0.49f),darkMode);
+        float3 trackCol=mix(offTint,accentCol.rgb,sat(t));
+        float3 c=mix(bg,trackCol,mix(0.28f,0.62f,sat(t)));
+        c+=mix(0.04f,0.02f,darkMode)*max(0.0f,-a.y/r);
+        float line=smoothLine(d-0.50f,0.46f,displayScale);
+        float flare=pow(sat(abs(dot(n,float2(0.56f,0.83f)))),4.5f);
+        return mix(c,float3(1.0f),clamp(line*(0.24f+0.52f*flare),0.0f,0.90f));
+    };
+
+    float3 base=evalTrack(p);
+    float pulse=sin(3.14159265f*sat(t));
+    float2 thH=float2(14.5f+1.8f*pulse,12.6f+0.35f*pulse);
+    float travel=trH.x-thH.x-2.6f;
+    float2 thCenter=center+float2(mix(-travel,travel,sat(t)),0.0f);
+    float2 a=p-thCenter;
+    float r=thH.y;
+    float2 e=a-clamp(a,-thH+r,thH-r);
+    float len=length(e);
+    float2 n=e/max(0.001f,len);
+    float sd=len+min(max(abs(a.x)-thH.x+r,abs(a.y)-thH.y+r),0.0f)-r;
+    float d=max(0.0f,-sd);
+
+    float shade=boxDist(a-float2(0.0f,1.6f),thH,r);
+    float shadow=0.15f*peak(max(0.0f,shade)/5.2f)+0.055f*smoothLine(sd-0.55f,1.1f,displayScale);
+    base*=1.0f-shadow;
+
+    float thCov=cov(sd,displayScale);
+    if(thCov>0.001f){
+        float bevel=min(0.88f*r,12.0f);
+        float f=sat(1.0f-d/bevel);
+        float2 v=n*meniscusOffset(f,bevel,1.22f,1.58f,0.62f)+0.16f*a;
+        float2 q=p-v;
+        float3 light=evalTrack(q);
+        float facet=peak((d-1.3f)/4.8f);
+        if(facet>0.001f&&contrast<0.5f){
+            float2 shift=v*min(0.20f,2.4f/max(0.001f,length(v)));
+            light.r=mix(light.r,evalTrack(q+shift).r,facet*0.58f);
+            light.b=mix(light.b,evalTrack(q-shift).b,facet*0.58f);
+        }
+        float norm=smoothstep(0.2f,6.8f,d);
+        float3 crystalTint=mix(float3(0.985f,0.994f,1.0f),float3(0.86f,0.94f,1.0f),darkMode);
+        float3 chip=mix(light,crystalTint,mix(0.46f,0.36f,darkMode)*(0.28f+0.72f*norm));
+        float2 lDir=normalize(float2(0.56f,0.83f));
+        float glint=pow(sat(abs(dot(n,lDir)+0.22f*dot(a/thH,float2(-n.y,n.x)))),5.0f);
+        float line=smoothLine(d-0.50f,0.46f,displayScale);
+        float lower=smoothLine(d-1.25f,0.85f,displayScale);
+        float glimmer=0.24f+0.58f*glint+0.16f*max(-n.y,0.0f);
+        chip*=1.0f-lower*(0.042f+0.078f*max(0.0f,n.y));
+        chip=mix(chip,float3(1.0f),clamp(line*glimmer+0.055f*glint*gauss(d/3.8f),0.0f,1.0f));
+        base=mix(base,chip,thCov);
+    }
+    return half4(half3(mix(bgOut,base,trCov)),orig.a);
 }

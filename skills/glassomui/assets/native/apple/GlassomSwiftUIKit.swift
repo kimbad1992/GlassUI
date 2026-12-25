@@ -1,5 +1,7 @@
-// GlassomUI 3.4 Official SwiftUI Design System Component Kit
+// GlassomUI 3.5 Official SwiftUI Design System Component Kit
 // Mirrors glassomui-kit.css (Web) and GlassomComposeKit.kt (Android) 1:1.
+// Supports 2-tier frosted layering (glassomLayerDepth), Prism Eclipse crystal toggle,
+// Prism analytical crystal slider, and Optical Tinted Liquid Glass CTAs.
 // Requires: GlassomTokens.swift, GlassomUI.swift, GlassomUI.metal (via `export.py apple`).
 import SwiftUI
 
@@ -40,6 +42,11 @@ private struct GlassomDarkKey: EnvironmentKey {
 }
 
 @available(iOS 17.0, macOS 14.0, *)
+private struct GlassomLayerDepthKey: EnvironmentKey {
+    static let defaultValue: Int = 0
+}
+
+@available(iOS 17.0, macOS 14.0, *)
 public extension EnvironmentValues {
     var glassomPalette: GlassomTokens.Palette {
         get { self[GlassomPaletteKey.self] }
@@ -48,6 +55,11 @@ public extension EnvironmentValues {
     var glassomIsDark: Bool {
         get { self[GlassomDarkKey.self] }
         set { self[GlassomDarkKey.self] = newValue }
+    }
+    /// 0 = Layer 1 crystal-clear glass, 1+ = Layer 2 top-most overlapping frosted glass.
+    var glassomLayerDepth: Int {
+        get { self[GlassomLayerDepthKey.self] }
+        set { self[GlassomLayerDepthKey.self] = newValue }
     }
 }
 
@@ -223,6 +235,53 @@ public struct GlassomMeter: View {
             }
         }
         .frame(height: 10)
+    }
+}
+
+/// Official Prism Day/Night Eclipse Crystal Toggle Switch for SwiftUI (60x31pt capsule inside 72x44pt touch target).
+@available(iOS 17.0, macOS 14.0, *)
+public struct GlassomSwitch: View {
+    @Environment(\.glassomPalette) private var palette
+    @Environment(\.glassomIsDark) private var isDark
+    @Binding private var isOn: Bool
+
+    public init(isOn: Binding<Bool>) {
+        self._isOn = isOn
+    }
+
+    public var body: some View {
+        Button {
+            withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) {
+                isOn.toggle()
+            }
+        } label: {
+            ZStack(alignment: isOn ? .trailing : .leading) {
+                Capsule()
+                    .fill(isOn ? palette.progress.opacity(0.62) : (isDark ? Color(red: 0.26, green: 0.35, blue: 0.49).opacity(0.42) : Color(red: 0.56, green: 0.64, blue: 0.75).opacity(0.32)))
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.65), lineWidth: 0.6))
+                    .frame(width: GlassomTokens.Optics.switchCapsuleWidthPt, height: GlassomTokens.Optics.switchCapsuleHeightPt)
+                Capsule()
+                    .fill(
+                        RadialGradient(
+                            colors: [
+                                Color.white.opacity(isDark ? 0.44 : 0.62),
+                                Color.white.opacity(isDark ? 0.14 : 0.20)
+                            ],
+                            center: .center,
+                            startRadius: 1,
+                            endRadius: 14
+                        )
+                    )
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.86), lineWidth: 0.65))
+                    .shadow(color: Color.black.opacity(0.16), radius: 3, y: 1.5)
+                    .frame(width: 29, height: 25.2)
+                    .padding(.horizontal, 2.8)
+            }
+            .frame(width: 72, height: GlassomTokens.Spacing.touchMin)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityValue(isOn ? "On" : "Off")
     }
 }
 

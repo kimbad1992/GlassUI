@@ -24,15 +24,15 @@ python3 scripts/export.py glsl ../glass-shader
 | 2 | `KNOB` / `.knob` | 현재 값이 반영된 진행선 또는 스위치가 그려진 부모 |
 | 3 | `DOCK` / `.dock` | 메뉴나 시트 바로 뒤의 장면 |
 
-`sharp`는 선명한 장면, `mist`는 약 `2.35px` 반경의 맑은 리퀴드 글래스 흐림 장면, `illumination`은 명암을 보정하기 전의 넓은 저주파 흐림(`~5.2px`, 윤곽선 추적 TIR 테두리 광도파관 입력)이다. 마지막 입력이 없으면 `mist`로 대체한다. 세 입력은 크기와 변환이 일치하는 불투명 장면이어야 하며, 광도파관이 도형 윤곽 주변을 읽을 수 있도록 판 바깥 배경까지 포함해야 한다. 좌표는 왼쪽 위를 기준으로 한다. 반경 0은 캡슐이다. 키보드·터치 영역은 렌더링과 별개로 둔다. 셰이더는 유백색(`veil`, 가장자리 `d = 0`까지 균일)과 TIR 반사·색수차까지 계산한다. 앱에서 테마에 맞게 [글자 아래의 연속된 명암 보정](optics.md)을 적용한다. 불투명도 입력값으로 전경색이나 테마를 바꾸지 않는다.
+`sharp`는 선명한 장면, `mist`는 약 `2.35px` 반경의 맑은 리퀴드 글래스 흐림 장면, `frosted`는 이중 겹침 최상단 시트·중첩 버튼(Layer 2) 전용 `9.5px` 프로스티드 흐림 장면, `illumination`은 명암을 보정하기 전의 넓은 저주파 흐림(`~5.2px`, 윤곽선 추적 TIR 테두리 광도파관 입력)이다. 마지막 입력이 없으면 `mist`로 대체한다. 세(Android 4) 입력은 크기와 변환이 일치하는 불투명 장면이어야 하며, 광도파관이 도형 윤곽 주변을 읽을 수 있도록 판 바깥 배경까지 포함해야 한다. 좌표는 왼쪽 위를 기준으로 한다. 반경 0은 캡슐이다. 키보드·터치 영역은 렌더링과 별개로 둔다. 셰이더는 유백색(`veil`, 가장자리 `d = 0`까지 균일), Layer 2 `frostLevel`, 틴트 리퀴드 글래스(`tintRgba`), TIR 반사·색수차까지 계산한다. 앱에서 테마에 맞게 [글자 아래의 연속된 명암 보정](optics.md)을 적용한다. 불투명도 입력값으로 전경색이나 테마를 바꾸지 않는다.
 
 ## Android (Jetpack Compose 공식 키트 & Views)
 
 `python3 scripts/export.py android <dest>`는 패키지 `dev.glassomui` 아래에 4개 공식 파일을 복사한다:
-- [GlassomTokens.java](../assets/native/android/GlassomTokens.java): `tokens.json`과 1:1 자동 동기화된 컬러·반경(`CARD = 28f`, `CARD_COMPACT = 24f`, `SHEET = 32f`, `PILL = 999f`)·여백(`TOUCH_MIN = 44f`)·엘리베이션·스크림 상수.
-- [GlassOptics.java](../assets/native/android/GlassOptics.java): API 33+ 하드웨어 가속 AGSL `RuntimeShader` 광학 엔진(`getLastError()` 진단 포함).
-- [GlassomScene.java](../assets/native/android/GlassomScene.java): 배경 사진(`buildFromBitmap`) 또는 내장 광학 프리셋(`Preset.AZURE` · `GRAPHITE` · `CRYSTAL` · `PASTEL`)에서 `sharp` · `mist(2.35dp)` · `illumination(5.2dp)` 3장 `BitmapShader`(`FILTER_MODE_LINEAR`)를 20ms 내에 자동 생성·바인딩하는 씬 빌더.
-- [GlassomComposeKit.kt](../assets/native/android/GlassomComposeKit.kt): Jetpack Compose 공식 컴포넌트 키트(`GlassomBackdrop`, `Modifier.glassomPane`, `GlassomTopBar`, `GlassomCard`, `GlassomHeroBanner`, `GlassomPillNav`, `GlassomButton`, `GlassomIconButton`, `GlassomSegment`, `GlassomChoicePill`, `GlassomQuickTile`, `GlassomSlider`[`Role.KNOB` 굴절 손잡이], `GlassomSwitch`, `GlassomInputPill`, `GlassomSheet`[`Role.DOCK` 반투명 시트], `GlassomRow`, `GlassomMeter`, `GlassomBadge`).
+- [GlassomTokens.java](../assets/native/android/GlassomTokens.java): `tokens.json`과 1:1 자동 동기화된 컬러·반경(`CARD = 28f`, `CARD_COMPACT = 24f`, `SHEET = 32f`, `PILL = 999f`)·여백(`TOUCH_MIN = 44f`)·광학 2단 레이어링(`FROSTED_BLUR_DP = 9.5f`, `LAYER2_OPACITY_BOOST = 22`, `LAYER2_NESTED_BOOST = 14`, `SLIDER_TRACK_DP = 6.2f`)·엘리베이션·스크림 상수.
+- [GlassOptics.java](../assets/native/android/GlassOptics.java): API 33+ 하드웨어 가속 AGSL `RuntimeShader` 광학 엔진(`draw` 4도형 + Layer 2 프로스티드 + 틴트 CTA + Prism `Role.SELECTION` 렌즈, `drawPrismSlider` 0-할당 해석적 벡터 슬라이더, `drawPrismSwitch` Prism Eclipse 탄성 크리스털 스위치, `getLastError()` 진단 포함).
+- [GlassomScene.java](../assets/native/android/GlassomScene.java): 배경 사진(`buildFromBitmap`) 또는 내장 광학 프리셋(`Preset.AZURE` · `GRAPHITE` · `CRYSTAL` · `PASTEL`)에서 `sharp` · `mist(2.35dp)` · `frosted(9.5dp)` · `illumination(5.2dp)` 4장 `BitmapShader`(`FILTER_MODE_LINEAR`)를 25ms 내에 자동 생성·바인딩하는 씬 빌더.
+- [GlassomComposeKit.kt](../assets/native/android/GlassomComposeKit.kt): Jetpack Compose 공식 컴포넌트 키트(`GlassomBackdrop`, `LocalGlassomLayerDepth` 자동 2단 프로스티드 승격, `Modifier.glassomPane`, `GlassomTopBar`, `GlassomCard`, `GlassomHeroBanner`, `GlassomPillNav`[Prism `Role.SELECTION` 렌즈], `GlassomButton`[Primary 틴트 리퀴드 글래스 / 카드 내 중첩 버튼 Layer 2 프로스티드], `GlassomIconButton`, `GlassomSegment`, `GlassomChoicePill`, `GlassomQuickTile`, `GlassomSlider`[Prism 해석적 벡터 슬라이더], `GlassomSwitch`[Prism Eclipse 탄성 크리스털 토글], `GlassomInputPill`, `GlassomSheet`[Layer 2 최상단 `+22%` 프로스티드 시트], `GlassomRow`, `GlassomMeter`, `GlassomBadge`).
 
 ### Jetpack Compose 권장 사용법 (가짜 글래스 금지)
 
@@ -93,7 +93,7 @@ scene.drawReadabilityTint(canvas, bounds, 0, 22, highContrast);
 
 ## Apple 플랫폼
 
-[SwiftUI 적용 코드](../assets/native/apple/GlassomUI.swift), [Metal 함수](../assets/native/apple/GlassomUI.metal), [공식 SwiftUI 컴포넌트 키트](../assets/native/apple/GlassomSwiftUIKit.swift), 그리고 자동 동기화된 디자인 토큰 [GlassomTokens.swift](../assets/native/apple/GlassomTokens.swift)(`tokens.json` 원본)를 같은 앱 타깃에 포함한다. 반경(`GlassomTokens.Radius.card = 28`), 여백(`GlassomTokens.Spacing`), 라이트/다크 팔레트(`GlassomTokens.light` / `.dark`)와 `GlassomButton` · `GlassomChoicePill` · `GlassomRow` · `GlassomMeter` · `GlassomBadge` · `GlassomPresetBackdrop`를 웹·Android와 동일하게 맞춘다. iOS 17·macOS 14 이상에서 [layerEffect](https://developer.apple.com/documentation/swiftui/view/layereffect%28_%3Amaxsampleoffset%3Aisenabled%3A%29)와 [Shader.Argument](https://developer.apple.com/documentation/swiftui/shader/argument)를 사용한다. 레이어 범위, 판의 위치와 크기, 반경, 베일, 역할, 대비, 화면 배율 순서가 두 파일에서 같아야 하며, 적용 후 `node scripts/check-native.mjs <swift-src-dir>`로 정합성을 확인한다.
+[SwiftUI 적용 코드](../assets/native/apple/GlassomUI.swift), [Metal 함수](../assets/native/apple/GlassomUI.metal)(`glassomUI`, `glassomSlider`, `glassomSwitch`), [공식 SwiftUI 컴포넌트 키트](../assets/native/apple/GlassomSwiftUIKit.swift)(`glassomLayerDepth`, `GlassomSwitch` 포함), 그리고 자동 동기화된 디자인 토큰 [GlassomTokens.swift](../assets/native/apple/GlassomTokens.swift)(`tokens.json` 원본)를 같은 앱 타깃에 포함한다. 반경(`GlassomTokens.Radius.card = 28`), 여백(`GlassomTokens.Spacing`), 라이트/다크 팔레트(`GlassomTokens.light` / `.dark`)와 `GlassomButton` · `GlassomChoicePill` · `GlassomSwitch` · `GlassomRow` · `GlassomMeter` · `GlassomBadge` · `GlassomPresetBackdrop`를 웹·Android와 동일하게 맞춘다. iOS 17·macOS 14 이상에서 [layerEffect](https://developer.apple.com/documentation/swiftui/view/layereffect%28_%3Amaxsampleoffset%3Aisenabled%3A%29)와 [Shader.Argument](https://developer.apple.com/documentation/swiftui/shader/argument)를 사용한다. 레이어 범위, 판의 위치와 크기, 반경, 베일, 역할, 대비, 화면 배율, `frostLevel`, `tintRgba`, `darkMode` 순서가 두 파일에서 같아야 하며, 적용 후 `node scripts/check-native.mjs <swift-src-dir>`로 정합성을 확인한다.
 
 ```swift
 import SwiftUI
@@ -133,8 +133,8 @@ SwiftUI는 `maxSampleOffset`을 계산할 때 2단 TIR 윤곽선 광도파관의
 
 ## 검증 범위
 
-3.4 기준 크로스 플랫폼 검증 결과:
-- **웹 (Vanilla 1-Link & Tailwind Preset + 브랜드 슬롯):** Windows Chrome 159 WebGL 2 / Canvas 2D (`check.mjs`, `prism.mjs`, `check-ui.mjs`, `measure.mjs --steady`) 실측 통과.
-- **독립 GLSL (`glass.frag` + `tokens.json`):** Windows Chrome 159 WebGL 2에서 원본 셰이더 무수정 컴파일(`glErr: 0`) 및 다크/라이트 4도형 렌더링 확인.
-- **Android 네이티브 (`GlassomTokens.java` + `GlassOptics.java` + `GlassomScene.java` + `GlassomComposeKit.kt`):** JDK 21(`--release 17`) + Android SDK 36(`aapt2`/`d8`/`apksigner`) 무오류 컴파일, 실구동 Android API 36 에뮬레이터(`1440×3120 @ 560dpi`)에서 하드웨어 가속 AGSL `RuntimeShader` 실행(`supportsRefraction=true`, `hwAccel=true`, 사진 & `Preset.CRYSTAL`/`AZURE` 프리셋 배경), `check-native.mjs` 양성·음성 정합성 검사 통과.
-- **Apple (SwiftUI / Metal):** `GlassomTokens.swift` · `GlassomUI.swift` · `GlassomUI.metal` · `GlassomSwiftUIKit.swift` 7개 셰이더 인자 순서·타입, 토큰 1:1 정적 일치 및 `check-native.mjs` 검사 완료. 실물 Xcode 빌드 및 iPhone/macOS 렌더링은 Apple 기기 환경에서 추후 확인한다.
+3.5 기준 크로스 플랫폼 검증 결과:
+- **웹 (Vanilla 1-Link · Tailwind Preset · Catalog · Demo · Prism):** Windows Chrome 159 WebGL 2 / Canvas 2D (`sync_tokens.py --check`, `check.mjs`, `prism.mjs`, `check-ui.mjs`) 실측 통과 — `.xg-sheet` Layer 2 `+22%` 프로스티드 밉맵 블러 및 Prism Eclipse 크리스털 스위치 검증.
+- **독립 GLSL (`glass.frag` + `tokens.json`):** Windows Chrome 159 WebGL 2에서 원본 셰이더 무수정 컴파일(`glErr: 0`), `frostLevel` / `tintRgba` / Prism `selection()` 렌더링 확인.
+- **Android 네이티브 (`GlassomTokens.java` + `GlassOptics.java` + `GlassomScene.java` + `GlassomComposeKit.kt`):** JDK 21(`--release 17`) + Android SDK 36(`aapt2`/`d8`/`apksigner`) 무오류 컴파일, 실구동 Android API 36 에뮬레이터(`1440×3120 @ 560dpi`)에서 4-셰이더 AGSL(`sharp`/`mist`/`frosted`/`illumination`) + `drawPrismSwitch` + `drawPrismSlider` + Layer 2 프로스티드 시트 + 틴트 리퀴드 글래스 CTA 실렌더링 확인 및 `check-native.mjs` 통과.
+- **Apple (SwiftUI / Metal):** `GlassomTokens.swift` · `GlassomUI.swift` · `GlassomUI.metal`(`glassomUI`/`glassomSlider`/`glassomSwitch`) · `GlassomSwiftUIKit.swift` 10개 `glassomUI` 인자 순서·타입, 토큰 1:1 정적 일치 및 `check-native.mjs` 검사 완료. 실물 Xcode 빌드 및 iPhone/macOS 렌더링은 Apple 기기 환경에서 추후 확인한다.

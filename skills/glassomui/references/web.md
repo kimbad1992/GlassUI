@@ -1,4 +1,4 @@
-# 웹에서 시작하기 (GlassomUI 3.3 디자인 시스템)
+# 웹에서 시작하기 (GlassomUI 3.5 디자인 시스템)
 
 [디자인 시스템 카탈로그](../assets/catalog/index.html)에서 모든 공식 토큰과 `.xg-*` 컴포넌트를 실시간으로 확인할 수 있고, [독립 앱 예제](../assets/demo/index.html)는 홈·할 일·빛 실험·설정·풍경 화면을 포함한다. [웹 번들](../assets/web/)은 외부 패키지와 네트워크 없이 동작한다.
 
@@ -84,7 +84,7 @@ python3 scripts/export.py fonts ../glass-example/fonts
 Tailwind v3는 기본적으로 레이어가 없는 Preflight를 출력하므로, `tailwind.config.js`에 `presets: [require('./glass/glassomui-tailwind.preset.js')]`와 `corePlugins: { preflight: false }`를 두거나 `@tailwind base`를 `@layer base { ... }`로 감싼다.
 
 ### 모달 시트 & 초기 사진 배경 연결 패턴
-- `<dialog class="xg-sheet" data-xg-float>`는 마운트 루트(`#app`)의 직계 형제로 두고 `sheet.showModal()` / `sheet.close()` 직후 `ui.refresh()`를 호출해 캔버스 좌표를 즉시 동기화한다. 시트 내부의 닫기 버튼·불투명도 바에는 `data-xg-pane`을 중복 지정하지 않는다.
+- `<dialog class="xg-sheet" data-xg-float>`는 마운트 루트(`#app`)의 직계 형제로 두고 `sheet.showModal()` / `sheet.close()` 직후 `ui.refresh()`를 호출해 캔버스 좌표를 즉시 동기화한다. `3.5`부터 `.xg-sheet`와 `[data-xg-layer="frosted"]`는 WebGL 2의 기존 `SOFT` 밉맵(`lod 2.15`)을 재사용해 추가 GPU 패스 없이 자동으로 Layer 2 최상단 겹침 프로스티드(`+22%` 불투명도 · `9.5px` 서리)로 승격된다. 시트 내부의 닫기 버튼·불투명도 바에는 `data-xg-pane`을 중복 지정하지 않는다.
 - 초기 사진 배경은 먼저 `GlassomUI.mount(root, {theme: 'dark', opacity: 22, background: 'azure'})`로 즉시 마운트한 뒤 `photo.decode().then(() => ui.update({background: photo}))`로 교체한다(네트워크/로컬 로딩 지연을 차단하지 않음).
 - `node scripts/check-ui.mjs <page.html>`는 로컬 HTML 경로를 자동으로 임시 `http://127.0.0.1` 서버로 열어 검증하므로, 로컬 이미지 배경과 외부 `glassomui-icons.svg` 참조도 `file://` CORS 제약 없이 그대로 검사된다.
 

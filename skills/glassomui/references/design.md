@@ -30,9 +30,10 @@ Prism의 해·달 스위치는 전환 중 같은 배경을 캐시해 두고 밝�
 | 빠른 제어 | `.xg-quick-grid` + `.xg-quick-btn` + `.xg-quick-tile[data-xg-pane="circle"]` | 3열 원형 토글(`72~96px`), `aria-pressed="true"` 점등 상태 |
 | 버튼 | `.xg-btn`, `.xg-btn--primary`, `.xg-btn--ink`, `.xg-btn--ghost`, `.xg-btn--full` | 최소 `44×44px`, 알약 반경 `999px`, `[data-xg-action]` 리플 |
 | 세그먼트·입력 | `.xg-segment[data-xg-tabs]`, `.xg-input-pill[data-xg-pane="pill"]` | 필터 탭 및 알약 입력창 + 제출 버튼 |
-| 불투명도 슬라이더 | `.xg-opacity-bar[data-xg-pane="pill"]` + `[data-xg-opacity]` + `[data-xg-output]` | 조작 높이 `46px`, 트랙 `8px`, 손잡이 `48×32px`, 3자리 숫자 출력 |
+| 불투명도 슬라이더 | `.xg-opacity-bar[data-xg-pane="pill"]` + `[data-xg-opacity]` + `[data-xg-output]` | 조작 높이 `46px`, Prism 얇은 벡터 레일 `6.2px`, 크리스털 손잡이 `48×32px`, 3자리 숫자 출력 |
+| 토글 스위치 | `<button data-xg-switch role="switch" aria-checked="...">` | `64×44px` 터치 영역, Prism Eclipse 반투명 크리스털 캡슐 `60×31px` + `29×25px` 유리 칩 |
 | 목록 · 지표 | `.xg-list` + `.xg-row`, `.xg-metric` + `.xg-kpi` + `.xg-spark` + `.xg-stats`, `.xg-meter` (직계 `<div>`에 `style="width:74%"`), `.xg-badge` | 행 최소 `56px`, 구분선 `1px var(--xg-border)`, `tabular-nums`, `.xg-stats` 자동 줄바꿈 |
-| 모달 · 시트 · 토스트 | `<dialog class="xg-sheet" data-xg-float>` (루트 직계 형제, `.xg-sheet-head` + `.xg-sheet-body`, 열기/닫기 직후 `ui.refresh()`), `<p class="xg-toast" role="status" hidden>` (`data-xg-float` 미지정) | 반경 `32px`, `overflow: clip`, 블러 백드롭, 스크롤 본문 |
+| 모달 · 시트 · 토스트 | `<dialog class="xg-sheet" data-xg-float>` (루트 직계 형제, `.xg-sheet-head` + `.xg-sheet-body`, 열기/닫기 직후 `ui.refresh()`), `<p class="xg-toast" role="status" hidden>` (`data-xg-float` 미지정) | 반경 `32px`, Layer 2 최상단 겹침 `+22%` 프로스티드 자동 승격, `overflow: clip`, 블러 백드롭, 스크롤 본문 |
 | 아이콘 | `glassomui-icons.svg` 24종 + `<svg class="xg-icon"><use href="#xg-*"/></svg>` | `viewBox="0 0 24 24"`, `stroke-width: 1.85` 통일 |
 
 - **공식 24종 SVG 아이콘 ID (`glassomui-icons.svg`):** `#xg-home`, `#xg-calendar`, `#xg-drop`, `#xg-settings`, `#xg-photo`, `#xg-sun`, `#xg-moon`, `#xg-check`, `#xg-plus`, `#xg-close`, `#xg-chevron-right`, `#xg-chevron-left`, `#xg-search`, `#xg-heart`, `#xg-bell`, `#xg-bulb`, `#xg-lamp`, `#xg-pc`, `#xg-wind`, `#xg-play`, `#xg-pause`, `#xg-power`, `#xg-prism`, `#xg-arrow-up-right`. `file://`로 여는 정적 HTML은 `<svg class="xg-icon-sprite" aria-hidden="true">`로 인라인 포함하고, HTTP 서버 환경에서는 외부 `<use>` 참조를 사용할 수 있다.
